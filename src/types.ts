@@ -1,0 +1,173 @@
+// Shared data types for Recomp. All dates are local "YYYY-MM-DD" strings.
+
+export type ISODate = string;
+export type Meal = 'breakfast' | 'lunch' | 'snack' | 'dinner';
+export const MEALS: Meal[] = ['breakfast', 'lunch', 'snack', 'dinner'];
+export const MEAL_LABEL: Record<Meal, string> = { breakfast: 'Breakfast', lunch: 'Lunch', snack: 'Snack', dinner: 'Dinner' };
+
+export interface Macros { kcal: number; p: number; c: number; f: number }
+
+// ---------- schedule ----------
+export type SlotKind = 'school' | 'upper' | 'lower' | 'cardio1' | 'cardio2' | 'rest';
+export type MacroTier = 'practice' | 'base'; // practice = maintenance, base = maintenance - 250
+export interface DayTemplate {
+  slot: SlotKind;
+  practice: boolean;
+  practiceNote?: string;
+  tier: MacroTier;
+  label: string; // e.g. "School lift + practice"
+  reminders: string[];
+  optional?: string; // e.g. optional 10 min bike
+}
+export type WeekSchedule = Record<number, DayTemplate>; // 0 = Sun ... 6 = Sat
+
+export type EventType = 'travel' | 'tournament' | 'game' | 'sushi' | 'sick';
+export interface CalEvent { id?: number; type: EventType; title: string; start: ISODate; end: ISODate; note?: string }
+
+/** A per-date override of what's planned (moves, swaps, rest, skips). */
+export interface DayOverride {
+  date: ISODate;
+  slot?: SlotKind | null; // replace planned slot (null -> nothing)
+  restDay?: boolean; // "Rest today" pressed -> rest macros
+  note?: string;
+}
+
+// ---------- lifting ----------
+export type Equip = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight' | 'plate';
+export type Muscle = 'chest' | 'lats' | 'sideDelts' | 'quads' | 'hams' | 'upperBack' | 'triceps' | 'biceps' | 'rearDelts' | 'calves' | 'abs' | 'upperChest' | 'glutes' | 'frontDelts';
+export interface ExerciseDef {
+  id: string; // slug
+  name: string;
+  equip: Equip;
+  muscles: Muscle[]; // primary muscles counted for weekly sets
+  howTo: string;
+  substitutes?: string[]; // exercise ids or names
+  step?: number; // lb step override
+  lower?: boolean;
+  tracked?: boolean; // shown on maxes
+}
+
+export interface SetLog { w: number; r: number; done: boolean; pr?: 'weight' | 'rep' | 'e1rm' | null }
+export interface ExerciseLog {
+  exId: string; // the actual exercise done (substitute keeps own id)
+  name: string;
+  plannedExId?: string;
+  sets: SetLog[];
+  group?: string; // superset group letter
+  pctNote?: string; // e.g. "5 x 3 @ 75%"
+}
+export type SessionKind = 'split' | 'school' | 'custom' | 'cardio';
+export interface Readiness {
+  sleep?: number; soreness?: number; energy?: number; pain?: boolean; painNote?: string;
+  whoopRecovery?: number; whoopSleep?: number;
+}
+export interface Session {
+  id?: number;
+  date: ISODate;
+  kind: SessionKind;
+  splitDay?: 1 | 2 | 3 | 4;
+  name: string;
+  category?: 'upper' | 'lower' | 'full' | 'cardio';
+  status: 'done' | 'in-progress';
+  relation?: 'planned' | 'replaced' | 'extra';
+  exercises: ExerciseLog[];
+  readiness?: Readiness;
+  startedAt?: number; finishedAt?: number;
+  aiReviewPending?: boolean;
+  lighter?: boolean;
+  cardio?: CardioLog;
+}
+export interface CardioLog {
+  option: string; machine: string; minutes: number; settings: string;
+  whoopKcal?: number; machineKcal?: number; avgHr?: number; difficulty?: number;
+  plannedMinutes: number; goalKcal: number;
+}
+
+/** A missed / skipped / replaced marker for a split slot on a date. */
+export interface SlotResolution { id?: number; date: ISODate; splitDay?: number; status: 'missed' | 'skipped' | 'replaced' | 'moved'; note?: string; movedTo?: ISODate }
+
+export interface Target {
+  exId: string; weight: number; reps: string; // "8+" or "7-8"
+  why: string; source: 'rule' | 'ai' | 'manual'; updated: ISODate; aiPending?: boolean;
+  ai?: { weight: number; reps: string; why: string };
+}
+export interface MaxRecord {
+  id?: number; exId: string; value: number; date: ISODate; source: 'tested' | 'predicted' | 'manual';
+}
+export interface TrackedMax { exId: string; name: string; current: number; date: ISODate; locked: boolean; goal?: number }
+export interface PR { id?: number; exId: string; name: string; date: ISODate; kind: 'weight' | 'rep' | 'e1rm'; w: number; r: number; e1rm: number }
+export interface Template { id?: number; name: string; kind: 'school' | 'custom'; category?: 'upper' | 'lower' | 'full' | 'cardio'; exercises: { name: string; exId: string; sets: number; reps: string; pct?: number; group?: string }[] }
+
+// ---------- food ----------
+export type Unit = 'g' | 'oz' | 'cup' | 'piece' | 'tbsp' | 'slice' | 'serving' | 'ml' | 'fl oz';
+export interface Food {
+  id?: number;
+  key?: string; // stable key for seeded foods
+  name: string; brand?: string;
+  store?: 'Publix' | 'Costco' | 'Any';
+  section?: 'meat' | 'dairy' | 'produce' | 'bread' | 'frozen' | 'pantry' | 'snacks' | 'drinks';
+  serving: { qty: number; unit: Unit; grams?: number; label?: string };
+  macros: Macros; // per serving
+  fiber?: number; sugar?: number; sodium?: number;
+  tags: string[]; // ingredient tags for dislike filter e.g. 'chicken', 'shrimp'
+  barcode?: string;
+  pkg?: { qty: number; label: string }; // package size in servings, e.g. 18 eggs
+  recipe?: { ingredients: { foodId: number; servings: number }[]; servings: number };
+  custom?: boolean; favorite?: boolean;
+}
+export interface DiaryEntry {
+  id?: number; date: ISODate; meal: Meal;
+  foodId?: number; name: string; servings: number; macros: Macros; // totals
+  quick?: boolean; templateId?: string; planned?: boolean; ts: number;
+}
+export interface MealRating { id?: number; date: ISODate; key: string; name: string; rating: number; tags: string[] }
+export interface SavedMeal { id?: number; name: string; items: { foodId: number; servings: number }[] }
+
+export interface MealTemplate {
+  id: string; name: string; meal: 'breakfast' | 'lunch' | 'snack';
+  items: { food: string; servings: number }[]; // food names in library
+  tags: string[]; packable?: boolean; prep?: string; preWorkout?: boolean;
+}
+export interface PlanSnack { label: string; t: string }
+export interface PlanDay { date: ISODate; breakfast: string; lunch: string; snacks: PlanSnack[]; dinner: string; logged: Record<string, boolean>; sushi?: boolean }
+export interface WeekPlan { id?: number; weekStart: ISODate; days: PlanDay[]; locked: boolean; created: number }
+export interface SwapLog { id?: number; templateId: string; date: ISODate }
+export interface PantryItem { id?: number; name: string; have: boolean }
+export interface GroceryCheck { key: string; checked: boolean }
+
+// ---------- body ----------
+export interface WeighIn { date: ISODate; lb: number }
+export interface Measurement { date: ISODate; waist?: number; shoulders?: number }
+export interface Photo { id?: number; date: ISODate; pose: 'front' | 'side'; blob: Blob }
+export interface WeeklyCheckin {
+  weekStart: ISODate; energy?: number; hunger?: number; sleep?: number; waist?: number; done: boolean; ts: number;
+}
+export interface MacroChange { id?: number; date: ISODate; from: number; to: number; reason: string; approved: boolean }
+
+export interface Settings {
+  id: 'main';
+  proteinTarget: number; proteinMin: number; proteinMax: number;
+  fatTarget: number;
+  maintenanceStart: number; maintenanceOverride?: number | null;
+  calorieAdjust: number; // approved macro review changes (kcal)
+  guardrailBoost: number; // auto guardrail kcal
+  floor: number;
+  waterGoal: number; waterGoalPractice: number;
+  restTimerSec: number;
+  weightSteps: Record<string, number>;
+  schedule: WeekSchedule;
+  apiKey?: string; model: string;
+  coachSeesPhotos: boolean;
+  dislikes: string[]; likes: string[];
+  rotationStart: ISODate;
+  heightIn: number; goalWeightLo: number; goalWeightHi: number;
+  waistTarget: [number, number]; ratioTarget: [number, number];
+  lastExport?: number;
+  lastOpenDate?: ISODate;
+  onboarded?: boolean;
+}
+
+export interface WaterLog { date: ISODate; oz: number }
+export interface CoachMsg { id?: number; ts: number; role: 'user' | 'assistant'; text: string; json?: any }
+export interface CustomExercise extends ExerciseDef {}
+export interface KV { key: string; value: any }
