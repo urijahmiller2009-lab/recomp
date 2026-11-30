@@ -5,7 +5,7 @@ import type { Recipe, RecipeIngredient, RecipeTag, Meal, Food, RecipePlan } from
 import { MEALS, MEAL_LABEL } from '../types';
 import { Icon } from '../components/Icon';
 import { NumInput, Sheet, SubHeader, Empty, Bar, LineChart, Seg } from '../components/ui';
-import { useToday, useCtx, useEngine, targetsFor, toast } from '../lib/hooks';
+import { useToday, useCtx, useEngine, targetsFor, toast, act } from '../lib/hooks';
 import { addDays, weekStart, fmtShort, DOW_SHORT, dow, weekDates } from '../lib/dates';
 import { buildPlans } from '../lib/schedule';
 import { sumMacros, dailyTotals, streak, scaleMacros } from '../lib/macros';
@@ -17,7 +17,8 @@ import { searchUsda, usdaToFood } from '../lib/fooddb';
 import { nav } from '../lib/router';
 import { askRating } from '../components/RateMeal';
 import { FoodHeader } from './Food';
-import { mealForTime, orderText } from '../lib/receipt';
+import { orderText } from '../lib/receipt';
+import { mealForTime } from '../lib/defaults';
 
 const wsFor = (today: string, week: string) => (week === 'next' ? weekStart(addDays(today, 7)) : weekStart(today));
 
@@ -78,7 +79,7 @@ function RecipeCard({ r, l, fav, rating, allowed }: { r: Recipe; l: Awaited<Retu
       </button>
       <div className="row mt" style={{ gap: 8 }}>
         <button className="btn sm grow" onClick={() => nav(`/food/recipe/${r.id}`)}>View order</button>
-        <button className="btn sm primary grow" onClick={async () => { await logRecipe(today, meal, r, 1); toast(`Logged 1 order to ${MEAL_LABEL[meal]}`); askRating({ key: r.id, name: r.name, date: today }); }}>Log it</button>
+        <button className="btn sm primary grow" onClick={async () => { await act(`Logged 1 order to ${MEAL_LABEL[meal]}`, () => logRecipe(today, meal, r, 1)); askRating({ key: r.id, name: r.name, date: today }); }}>Log it</button>
       </div>
     </div>
   );
@@ -96,7 +97,7 @@ function RecipeCard({ r, l, fav, rating, allowed }: { r: Recipe; l: Awaited<Retu
       {!allowed && <div className="small mt" style={{ color: 'var(--fat)' }}>Hidden from suggestions (dislike list or rated 1).</div>}
       <div className="row mt" style={{ gap: 8 }}>
         <button className="btn sm grow" onClick={() => nav(`/food/recipe/${r.id}`)}>View recipe</button>
-        <button className="btn sm primary grow" onClick={async () => { await logRecipe(today, meal, r, 1); toast(`Logged 1 serving to ${MEAL_LABEL[meal]}`); askRating({ key: r.id, name: r.name, date: today }); }}>Log it</button>
+        <button className="btn sm primary grow" onClick={async () => { await act(`Logged 1 serving to ${MEAL_LABEL[meal]}`, () => logRecipe(today, meal, r, 1)); askRating({ key: r.id, name: r.name, date: today }); }}>Log it</button>
       </div>
     </div>
   );
@@ -166,7 +167,7 @@ export function RecipeDetail({ id, meal: meal0, date, servings: s0 }: { id: stri
           <select className="input" value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>{MEALS.map((x) => <option key={x} value={x}>{MEAL_LABEL[x]}</option>)}</select>
           <label className="field">Number of servings<NumInput value={logN} onChange={setLogN} /></label>
           <div className="small muted">{Math.round(m.kcal * (+logN || 0))} cal | {Math.round(m.p * (+logN || 0))} g protein</div>
-          <button className="btn primary" disabled={!logN} onClick={async () => { await logRecipe(date ?? today, meal, r, +logN); toast('Logged'); setLogOpen(false); askRating({ key: r.id, name: r.name, date: date ?? today }); }}>Log to {MEAL_LABEL[meal]}</button>
+          <button className="btn primary" disabled={!logN} onClick={async () => { await act(`Logged ${r.name}`, () => logRecipe(date ?? today, meal, r, +logN)); setLogOpen(false); askRating({ key: r.id, name: r.name, date: date ?? today }); }}>Log to {MEAL_LABEL[meal]}</button>
         </div>
       </Sheet>
     </div>
@@ -200,7 +201,7 @@ function RestaurantDetail({ r, fav, myRating, meal0, date }: { r: Recipe; fav: b
         <div className="row between"><span className="b">Log</span>
           <div className="row" style={{ gap: 6 }}>{[0.5, 1, 1.5].map((n) => <button key={n} className={`btn sm ${orders === n ? 'primary' : ''}`} onClick={() => setOrders(n)}>{n} order{n === 1 ? '' : 's'}</button>)}</div></div>
         <select className="input" value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>{MEALS.map((x) => <option key={x} value={x}>{MEAL_LABEL[x]}</option>)}</select>
-        <button className="btn primary block big-btn" onClick={async () => { await logRecipe(date, meal, r, orders); toast(`Logged ${orders} order${orders === 1 ? '' : 's'} to ${MEAL_LABEL[meal]}`); askRating({ key: r.id, name: r.name, date }); }}><Icon name="plus" size={18} />Log {Math.round(m.kcal * orders)} cal, {Math.round(m.p * orders)} g protein</button>
+        <button className="btn primary block big-btn" onClick={async () => { await act(`Logged ${orders} order${orders === 1 ? '' : 's'} to ${MEAL_LABEL[meal]}`, () => logRecipe(date, meal, r, orders)); askRating({ key: r.id, name: r.name, date }); }}><Icon name="plus" size={18} />Log {Math.round(m.kcal * orders)} cal, {Math.round(m.p * orders)} g protein</button>
       </div>
       <div className="row mb" style={{ gap: 8 }}>
         <button className={`btn sm ${fav ? 'primary' : ''}`} onClick={() => toggleFavorite(r.id)}><Icon name="star" size={16} />Favorite</button>
@@ -281,7 +282,7 @@ export function RecipeEditor({ id }: { id?: string }) {
       </div>
       <div className="card small"><b>Per serving (calculated):</b> {Math.round(m.kcal)} cal | {Math.round(m.p)} g protein | {Math.round(m.c)} C | {Math.round(m.f)} F</div>
       <button className="btn primary block" disabled={!r.name || !r.ingredients.length} onClick={async () => { await db.recipes.put({ ...r, steps: r.steps.filter(Boolean), macros: m }); toast('Recipe saved'); nav(`/food/recipe/${r.id}`, true); }}>Save recipe</button>
-      {id && <button className="btn ghost danger block mt" onClick={async () => { await db.recipes.delete(id); nav('/food/recipes', true); }}>Delete recipe</button>}
+      {id && <button className="btn ghost danger block mt" onClick={async () => { if (!confirm(`Delete the recipe "${r.name}"? This can't be undone.`)) return; await db.recipes.delete(id); nav('/food/recipes', true); }}>Delete recipe</button>}
     </div>
   );
 }
@@ -385,7 +386,7 @@ export function GroceryScreen({ week }: { week: string }) {
                   <div key={x.key} className="li" style={{ opacity: on ? 0.5 : 1 }}>
                     <button className={`check no-print ${on ? 'on' : ''}`} onClick={() => db.groceryChecks.put({ key: `${ws}:${x.key}`, checked: !on })} aria-label="Check off"><Icon name="check" size={22} /></button>
                     <div className="grow" style={{ textDecoration: on ? 'line-through' : undefined, fontSize: 16 }}><b>{x.amount}</b> {x.name}</div>
-                    {x.manualId != null && <button className="icon-btn plain no-print" onClick={() => db.groceryItems.delete(x.manualId!)}><Icon name="trash" size={18} /></button>}
+                    {x.manualId != null && <button className="icon-btn plain no-print" onClick={() => act(`Removed ${x.name}`, () => db.groceryItems.delete(x.manualId!))}><Icon name="trash" size={18} /></button>}
                   </div>
                 );
               })}
@@ -441,7 +442,7 @@ export function PantryScreen() {
     <div>
       <SubHeader title="Already have at home" />
       <div className="row mb"><input className="input" placeholder="Add item (e.g. Peanut butter)" value={n} onChange={(e) => setN(e.target.value)} /><button className="btn" disabled={!n} onClick={async () => { await db.pantry.add({ name: n, have: true }); setN(''); }}>Add</button></div>
-      <div className="card list">{items.map((i) => <div key={i.id} className="li"><button className={`check ${i.have ? 'on' : ''}`} onClick={() => db.pantry.update(i.id!, { have: !i.have })}><Icon name="check" size={18} /></button><span className="grow">{i.name}</span><button className="icon-btn plain" onClick={() => db.pantry.delete(i.id!)}><Icon name="trash" size={18} /></button></div>)}</div>
+      <div className="card list">{items.map((i) => <div key={i.id} className="li"><button className={`check ${i.have ? 'on' : ''}`} onClick={() => db.pantry.update(i.id!, { have: !i.have })}><Icon name="check" size={18} /></button><span className="grow">{i.name}</span><button className="icon-btn plain" onClick={() => act(`Removed ${i.name}`, () => db.pantry.delete(i.id!))}><Icon name="trash" size={18} /></button></div>)}</div>
       <p className="tiny muted">Checked items are left off the grocery list.</p>
     </div>
   );
@@ -561,7 +562,7 @@ export function ReportsScreen() {
         <div className="card tight"><div className="tiny muted">Best streak</div><div className="big-num num">{st.best}</div></div>
       </div>
       <div className="card"><div className="small muted mb">Daily protein (logged days only)</div><LineChart data={logged.map((d) => ({ x: d, y: Math.round(tot[d].p) }))} band={[160, 185]} color="var(--protein)" /></div>
-      <div className="card"><div className="small muted mb">Daily calories vs goal</div><LineChart data={logged.map((d) => ({ x: d, y: Math.round(tot[d].kcal) }))} series2={{ data: dates.map((d) => ({ x: d, y: targetsFor(ctx.settings, plans[d], engine).kcal })), color: '#9AA3AE' }} /></div>
+      <div className="card"><div className="small muted mb">Daily calories vs goal</div><LineChart data={logged.map((d) => ({ x: d, y: Math.round(tot[d].kcal) }))} series2={{ data: dates.map((d) => ({ x: d, y: targetsFor(ctx.settings, plans[d], engine).kcal })), color: 'var(--muted)' }} /></div>
       <div className="card list">
         {[...dates].reverse().map((d) => {
           const t = targetsFor(ctx.settings, plans[d], engine), m = tot[d];

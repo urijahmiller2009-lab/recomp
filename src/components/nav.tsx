@@ -72,9 +72,3 @@ export function MoreMenu({ items }: { items: { label: string; icon: string; onCl
     </div>
   );
 }
-
-export function Confetti({ show }: { show: boolean }) {
-  if (!show) return null;
-  const colors = ['#FF8A3D', '#5AA9FF', '#F2C14E', '#7FD29B', '#E8EAED'];
-  return <div className="confetti" aria-hidden>{Array.from({ length: 50 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, background: colors[i % 5], animationDelay: `${(i % 10) * 0.06}s` }} />)}</div>;
-}

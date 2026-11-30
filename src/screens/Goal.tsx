@@ -10,7 +10,8 @@ import { TopBar } from '../components/nav';
 import { StreakScreen, useStreak } from './Streak';
 import { physiqueScore } from '../lib/analysis';
 import { Sheet } from '../components/ui';
-import { useToday, useCtx, useEngine, toast } from '../lib/hooks';
+import { useToday, useCtx, useEngine, toast, act } from '../lib/hooks';
+import { MetricCard, PrimaryButton } from '../components/kit';
 import { addDays, weekStart, fmtShort, weekDates, dow } from '../lib/dates';
 import { rollingAvg, weeklyRate, dailyTotals } from '../lib/macros';
 import { buildPlans } from '../lib/schedule';
@@ -86,7 +87,7 @@ function GoalHome() {
   return (
     <div>
       <TopBar title="Goal" sub="Visible abs + athletic V-taper, natural" />
-      <button className={`btn block mb ${isSunday ? 'primary' : ''}`} onClick={() => nav('/goal/measure')}><Icon name="ruler" size={18} />Log measurements{isSunday ? ' (Sunday)' : ''}</button>
+      <PrimaryButton icon="ruler" testId="log-measurements" onClick={() => nav('/goal/measure')}>Log measurements{isSunday ? ' (Sunday)' : ''}</PrimaryButton>
       {isSunday && <button className="card row" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/goal/checkin')}><Icon name="list" /><div className="grow"><div className="b">Weekly check-in</div><div className="small muted">Review the week, 3 quick questions, backup</div></div><Icon name="right" /></button>}
 
       <button className="card" style={{ width: '100%', textAlign: 'left' }} onClick={() => setScoreOpen(true)}>
@@ -105,20 +106,16 @@ function GoalHome() {
         </div>
       </div>
 
-      <div className="card">
-        <div className="small muted">Shoulder-to-waist ratio</div>
-        <div className="row between" style={{ alignItems: 'flex-end' }}><div className="big-key" style={{ fontSize: 46 }}>{ratio ? ratio.toFixed(2) : '--'}</div><div className="right"><div className="small muted">Goal</div><div className="b" style={{ fontSize: 18 }}>{settings.ratioTarget[0]}-{settings.ratioTarget[1]}</div></div></div>
+      <MetricCard label="Shoulder-to-waist ratio" value={ratio ? ratio.toFixed(2) : '--'} sub={`Goal ${settings.ratioTarget[0]}-${settings.ratioTarget[1]} | Shoulders ${sh.at(-1)?.shoulders?.toFixed(1) ?? '--'} in | Waist ${w1?.toFixed(1) ?? '--'} in`}
+        status={ratio ? (ratio >= settings.ratioTarget[0] ? 'good' : ratio >= settings.ratioTarget[0] - 0.05 ? 'warn' : 'bad') : undefined}>
         {ratio != null && ratio0 != null && <div className="mt"><Bar value={Math.max(0, ratio - ratio0)} goal={Math.max(0.01, settings.ratioTarget[0] - ratio0)} color="var(--good)" /></div>}
-        <div className="small muted mt">Shoulders {sh.at(-1)?.shoulders?.toFixed(1) ?? '--'} in | Waist {w1?.toFixed(1) ?? '--'} in</div>
-      </div>
+      </MetricCard>
 
-      <div className="card">
-        <div className="small muted">Weight (7-day average)</div>
-        <div className="row between" style={{ alignItems: 'flex-end' }}><div className="big-key" style={{ fontSize: 46 }}>{avg ? avg.toFixed(1) : '--'}<span className="muted" style={{ fontSize: 20 }}> lb</span></div><div className="right"><div className="small muted">Goal band</div><div className="b" style={{ fontSize: 18 }}>{settings.goalWeightLo}-{settings.goalWeightHi} lb</div></div></div>
-        <div className="small mt">Weekly change: <b>{rate != null ? `${signed(rate, 2)} lb/week` : '--'}</b></div>
+      <MetricCard label="Weight (7-day average)" value={avg ? avg.toFixed(1) : '--'} unit="lb" sub={`Goal band ${settings.goalWeightLo}-${settings.goalWeightHi} lb | weekly change ${rate != null ? `${signed(rate, 2)} lb/week` : '--'}`}
+        status={avg ? (avg >= settings.goalWeightLo && avg <= settings.goalWeightHi ? 'good' : 'warn') : undefined}>
         {engine?.guard.active && <div className="card warn small mt" style={{ marginBottom: 0 }}><b>Eat more - you're cutting too fast.</b> {engine.guard.reason}</div>}
-        <div className="row mt"><NumInput value={wIn} onChange={setWIn} placeholder="Today's weight" /><button className="btn" disabled={!wIn} onClick={() => { db.weighIns.put({ date: today, lb: +wIn }); setWIn(''); toast('Saved'); }}>Log</button></div>
-      </div>
+        <div className="row mt"><NumInput value={wIn} onChange={setWIn} placeholder="Today's weight" /><button className="btn" disabled={!wIn} onClick={() => { const lb = +wIn; setWIn(''); act(`Weight logged: ${lb} lb`, () => db.weighIns.put({ date: today, lb })); }}>Log</button></div>
+      </MetricCard>
 
       <button className="card" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/lift/maxes')}>
         <div className="row between"><div className="small muted">Lifts</div><span className="small muted">{monthPrs} PR{monthPrs === 1 ? '' : 's'} this month</span></div>
@@ -169,8 +166,8 @@ function MeasureScreen() {
         <div className="b mt">Shoulders (in)</div>
         <div className="grid2"><NumInput value={s[0]} onChange={(v) => setS([v, s[1]])} placeholder="Reading 1" /><NumInput value={s[1]} onChange={(v) => setS([s[0], v])} placeholder="Reading 2" /></div>
         {(avg(w) || avg(s)) && <div className="small muted">Saving: waist {avg(w) ?? '-'} in, shoulders {avg(s) ?? '-'} in{avg(w) && avg(s) ? `, ratio ${(avg(s)! / avg(w)!).toFixed(2)}` : ''}</div>}
-        <button className="btn primary" disabled={!avg(w) && !avg(s)} onClick={async () => { await db.measurements.put({ date: today, waist: avg(w), shoulders: avg(s) }); toast('Measurements saved'); nav('/goal/photos', true); }}>Save, then photos</button>
-        <button className="btn ghost" disabled={!avg(w) && !avg(s)} onClick={async () => { await db.measurements.put({ date: today, waist: avg(w), shoulders: avg(s) }); toast('Saved'); nav('/goal', true); }}>Save without photos</button>
+        <button className="btn primary" disabled={!avg(w) && !avg(s)} onClick={async () => { await act('Measurements saved', () => db.measurements.put({ date: today, waist: avg(w), shoulders: avg(s) })); nav('/goal/photos', true); }}>Save, then photos</button>
+        <button className="btn ghost" disabled={!avg(w) && !avg(s)} onClick={async () => { await act('Measurements saved', () => db.measurements.put({ date: today, waist: avg(w), shoulders: avg(s) })); nav('/goal', true); }}>Save without photos</button>
       </div>
     </div>
   );
@@ -235,7 +232,7 @@ function PhotosScreen() {
       {dates.map((d) => (
         <div key={d} className="card">
           <div className="row between mb"><b>{fmtShort(d)}</b></div>
-          <div className="grid2">{photos.filter((p) => p.date === d).map((p) => <div key={p.id} className="photo-box"><img src={urls[p.id!]} alt={p.pose} /><button className="icon-btn" style={{ position: 'absolute', right: 6, top: 6 }} onClick={() => db.photos.delete(p.id!)}><Icon name="trash" size={16} /></button></div>)}</div>
+          <div className="grid2">{photos.filter((p) => p.date === d).map((p) => <div key={p.id} className="photo-box"><img src={urls[p.id!]} alt={p.pose} /><button className="icon-btn" style={{ position: 'absolute', right: 6, top: 6 }} onClick={() => { if (confirm('Delete this progress photo? It cannot be undone.')) db.photos.delete(p.id!); }}><Icon name="trash" size={16} /></button></div>)}</div>
         </div>
       ))}
     </div>

@@ -6,7 +6,7 @@ import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { Bar, Seg, Empty } from '../components/ui';
 import { TopBar, DateNav, useSwipe, Collapsible } from '../components/nav';
-import { useToday, useCtx, usePlans, toast } from '../lib/hooks';
+import { useToday, useCtx, usePlans, toast, act } from '../lib/hooks';
 import { weekDates, monthGrid, fmtShort, fmtLong, DOW_SHORT, MONTHS_LONG, fromISO, addDays, weekStart, dow } from '../lib/dates';
 import { findMissedSplits, type DayPlan, type Ctx } from '../lib/schedule';
 import { MUSCLE_TARGETS, VTAPER_KEYS, SPLIT_BASE, SPLIT_PLANS, estMinutes } from '../data/exercises';
@@ -17,14 +17,19 @@ import { LoggerScreen } from './LiftLogger';
 import { StartScreen, CustomStartScreen, CardioScreen, MaxesScreen, HistoryScreen, ExerciseHistoryScreen, TemplatesScreen } from './LiftMisc';
 import { EventsScreen } from './LiftEvents';
 import { Workout } from './Workout';
+import { GymScreen } from './GymMode';
+import { FiveChecks } from './Today5';
+import { PrimaryButton } from '../components/kit';
 import { StreakCard } from './Streak';
 import type { Session } from '../types';
 import { CARDIO_CAP } from '../data/cardio';
+import { dayTypeColor, DAY_TYPE_LEGEND } from '../lib/colors';
 
 export function LiftRouter({ route }: { route: Route }) {
   const p = route.parts;
   switch (p[1]) {
     case 'session': return <LoggerScreen id={+p[2]} />;
+    case 'gym': return <GymScreen date={route.q.get('date') ?? undefined} id={route.q.get('id') ? +route.q.get('id')! : undefined} />;
     case 'start': return <StartScreen date={route.q.get('date') ?? undefined} />;
     case 'custom': return <CustomStartScreen date={route.q.get('date') ?? undefined} />;
     case 'cardio': return <CardioScreen date={route.q.get('date') ?? undefined} />;
@@ -54,13 +59,7 @@ function LiftHome({ view, date }: { view: View; date?: string }) {
 }
 
 // ---------------- colors / labels ----------------
-export function slotColor(p: DayPlan): string {
-  if (p.events.some((e) => e.type === 'game' || e.type === 'tournament' || e.type === 'travel' || e.type === 'sick')) return 'var(--custom)';
-  if (p.slot === 'upper' || p.slot === 'lower') return 'var(--accent)';
-  if (p.slot === 'school') return 'var(--carbs)';
-  if (p.cardio) return 'var(--good)';
-  return '#5b6472';
-}
+export const slotColor = dayTypeColor;
 function dayTitle(p: DayPlan): string {
   if (p.restDay) return 'Rest day';
   if ((p.slot === 'upper' || p.slot === 'lower') && p.splitDay) return SPLIT_BASE[p.splitDay].name;
@@ -99,15 +98,16 @@ function DayView({ ctx, date }: { ctx: Ctx; date: string }) {
   return (
     <div {...swipe}>
       <DateNav date={date} today={today} onChange={(x) => go('day', x === today ? undefined : x)} />
+      {date === today && <FiveChecks />}
       {date === today && <StreakCard />}
       {missed.map((m) => (
         <div key={m.date} className="card warn">
           <div className="b">You missed Day {m.splitDay} ({fmtShort(m.date)})</div>
           <div className="small muted">It stays next in line. What do you want to do?</div>
           <div className="row wrap mt" style={{ gap: 8 }}>
-            <button className="btn sm primary" onClick={async () => toast(await resolveMissed(ctx, m, 'today'))}>Do it today</button>
-            <button className="btn sm" onClick={async () => toast(await resolveMissed(ctx, m, 'move'))}>Move to next free day</button>
-            <button className="btn sm ghost" onClick={async () => toast(await resolveMissed(ctx, m, 'skip'))}>Skip it</button>
+            <button className="btn sm primary" onClick={() => act('Moved it to today', () => resolveMissed(ctx, m, 'today'))}>Do it today</button>
+            <button className="btn sm" onClick={() => act('Moved to the next free day', () => resolveMissed(ctx, m, 'move'))}>Move to next free day</button>
+            <button className="btn sm ghost" onClick={() => act('Skipped it', () => resolveMissed(ctx, m, 'skip'))}>Skip it</button>
           </div>
         </div>
       ))}
@@ -123,10 +123,11 @@ function DayView({ ctx, date }: { ctx: Ctx; date: string }) {
       <OtherSessions p={p} />
       <div className="row wrap mb" style={{ gap: 8 }}>
         <button className="btn sm" onClick={() => nav(`/lift/custom?date=${date}`)}>Log a different workout</button>
-        {date >= today && (p.isLift || p.cardio) && !p.restDay && p.status !== 'done' && <button className="btn sm ghost" onClick={async () => toast(await restToday(ctx, date))}><Icon name="moon" size={16} />{date === today ? 'Rest today' : 'Rest this day'}</button>}
-        {p.restDay && <button className="btn sm ghost" onClick={() => undoRest(date)}>Undo rest</button>}
+        {date >= today && (p.isLift || p.cardio) && !p.restDay && p.status !== 'done' && <button className="btn sm ghost" onClick={() => act(date === today ? 'Marked today as rest' : 'Marked as rest', () => restToday(ctx, date))}><Icon name="moon" size={16} />{date === today ? 'Rest today' : 'Rest this day'}</button>}
+        {p.restDay && <button className="btn sm ghost" onClick={() => act('Rest removed', () => undoRest(date))}>Undo rest</button>}
       </div>
       <BelowDay ctx={ctx} date={date} />
+      <DayAction ctx={ctx} p={p} />
     </div>
   );
 }
@@ -161,7 +162,7 @@ export function CardioCard({ p }: { p: DayPlan }) {
       <div className="small muted mt">{c.summary}</div>
       {extra > 0 && <div className="small mt" style={{ color: 'var(--good)' }}>Progression: +{extra} min (or +1 level) since it felt easy.</div>}
       {done ? <div className="small mt">{done.cardio?.minutes} min | {done.cardio?.whoopKcal ?? done.cardio?.machineKcal ?? '?'} cal{done.cardio?.avgHr ? ` | ${done.cardio.avgHr} bpm` : ''}</div>
-        : <button className="btn primary block mt" onClick={() => nav(`/lift/cardio?date=${p.date}`)}><Icon name="play" size={18} />Start</button>}
+        : null}
     </div>
   );
 }
@@ -183,11 +184,32 @@ function RestCard({ ctx, p }: { ctx: Ctx; p: DayPlan }) {
       {p.mobility && <div className="mt" style={{ fontSize: 17 }}>{p.mobility}</div>}
       {p.walkingCounts && <div className="mt" style={{ fontSize: 17 }}>Walking around counts as today's cardio.</div>}
       {nextLift && <div className="small mt">Next lift: <b>{fmtLong(nextLift.date)}</b> - {dayTitle(nextLift)}</div>}
-      {p.date <= ctx.today && <button className={`btn block mt ${done ? 'good' : 'primary'}`} onClick={() => db.dayChecks.put({ ...(check ?? { date: p.date }), date: p.date, ...(p.practice ? { practiceDone: !check?.practiceDone } : { restDone: !check?.restDone }) })}>
+      {p.date <= ctx.today && <button className={`btn block mt ${done ? 'good' : 'primary'}`} onClick={() => toggleRestCheck(p, check)}>
         <Icon name="check" size={18} />{done ? (p.practice ? 'Practice checked off' : 'Rest day checked off') : (p.practice ? 'Check off practice' : 'Check off rest day')}</button>}
-      {p.date <= ctx.today && <button className="btn sm ghost mt" onClick={() => db.dayChecks.put({ ...(check ?? { date: p.date }), date: p.date, sick: !check?.sick })}>{check?.sick ? 'Marked sick (tap to undo)' : 'Mark as sick day'}</button>}
+      {p.date <= ctx.today && <button className="btn sm ghost mt" onClick={() => act(check?.sick ? 'Sick day removed' : 'Marked as sick day', () => db.dayChecks.put({ ...(check ?? { date: p.date }), date: p.date, sick: !check?.sick }))}>{check?.sick ? 'Marked sick (tap to undo)' : 'Mark as sick day'}</button>}
     </div>
   );
+}
+
+function toggleRestCheck(p: DayPlan, check?: import('../types').DayCheck) {
+  const on = p.practice ? !check?.practiceDone : !check?.restDone;
+  return act(on ? (p.practice ? 'Practice checked off' : 'Rest day checked off') : 'Unchecked', () => db.dayChecks.put({ ...(check ?? { date: p.date }), date: p.date, ...(p.practice ? { practiceDone: on } : { restDone: on }) }));
+}
+
+/** The Day view's one main action, always in the same spot. */
+function DayAction({ ctx, p }: { ctx: Ctx; p: DayPlan }) {
+  const check = useLiveQuery(() => db.dayChecks.get(p.date), [p.date]);
+  if (p.restDay || p.date > addDays(ctx.today, 0) && !(p.isLift || p.cardio)) return null;
+  if (p.isLift && p.status !== 'replaced') {
+    const s = p.sessions.find((x) => (x.kind === 'split' || x.kind === 'school') && x.relation !== 'extra');
+    if (s?.status === 'done') return <PrimaryButton icon="list" onClick={() => nav(`/lift/gym?id=${s.id}`)}>Workout summary</PrimaryButton>;
+    const started = s?.exercises.some((e) => e.sets.some((x) => x.done));
+    return <PrimaryButton icon="play" testId="start-workout" onClick={() => nav(`/lift/gym?date=${p.date}`)}>{started ? 'Resume workout' : 'Start workout'}</PrimaryButton>;
+  }
+  if (p.cardio) return p.status === 'done' ? null : <PrimaryButton icon="play" onClick={() => nav(`/lift/cardio?date=${p.date}`)}>Start cardio</PrimaryButton>;
+  if (p.date > ctx.today) return null;
+  const done = p.practice ? !!check?.practiceDone : !!check?.restDone;
+  return <PrimaryButton icon="check" variant={done ? 'good' : 'primary'} onClick={() => toggleRestCheck(p, check)}>{done ? (p.practice ? 'Practice checked off' : 'Rest day checked off') : (p.practice ? 'Check off practice' : 'Check off rest day')}</PrimaryButton>;
 }
 
 function OtherSessions({ p }: { p: DayPlan }) {
@@ -315,7 +337,7 @@ function MonthView({ ctx, date }: { ctx: Ctx; date: string }) {
           })}
         </div>
         <div className="row wrap small muted mt" style={{ gap: 12 }}>
-          {[['var(--accent)', 'Split lift'], ['var(--carbs)', 'School lift'], ['var(--good)', 'Cardio'], ['#5b6472', 'Rest'], ['var(--custom)', 'Event / game']].map(([c, l]) => <span key={l} className="row" style={{ gap: 5 }}><span className="dot" style={{ background: c, width: 9, height: 9 }} />{l}</span>)}
+          {DAY_TYPE_LEGEND.map(([c, l]) => <span key={l} className="row" style={{ gap: 5 }}><span className="dot" style={{ background: c, width: 9, height: 9 }} />{l}</span>)}
         </div>
       </div>
       <div className="grid2">

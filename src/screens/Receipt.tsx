@@ -186,13 +186,13 @@ export function ReceiptScreen({ meal: meal0, date, editId }: { meal?: Meal; date
             const eaten = items.filter((i) => i.ate && i.name.trim());
             if (!eaten.length) { toast('Check at least one item you ate'); return; }
             const missing = eaten.filter((i) => i.kcal === '');
-            if (missing.length && !confirm(`${missing.length} item${missing.length === 1 ? ' has' : 's have'} no calories yet and will count as 0. Save anyway?`)) return;
             setBusy(true);
             try {
               if (mode === 'once') { await logItemsOnce(restaurant, items, rDate, meal); toast(`Logged to ${MEAL_LABEL[meal]}`); nav(rDate === today ? '/food' : `/food?date=${rDate}`, true); return; }
               const same = editId ? undefined : findSameOrder(recipes, restaurant, items);
               const r = await saveRestaurantMeal(restaurant, items, { existingId: editId ?? same?.id, date: rDate, mealHint: meal });
               if (settings.keepReceiptPhotos && imgs.length) await db.receipts.bulkAdd(imgs.map((blob) => ({ date: rDate, restaurant: r.restaurant!.name, recipeId: r.id, blob })));
+              if (missing.length) setTimeout(() => toast(`${missing.length} item${missing.length === 1 ? ' has' : 's have'} no calories yet - edit the meal to add them`), 2800);
               if (mode === 'log') { await logRestaurantOrder(r, rDate, meal, 1); toast(`Saved and logged to ${MEAL_LABEL[meal]}`); nav(rDate === today ? '/food' : `/food?date=${rDate}`, true); }
               else { toast(editId ? 'Saved' : `Saved to Recipe Book under ${r.restaurant!.name}`); nav(`/food/recipe/${r.id}`, true); }
             } finally { setBusy(false); }

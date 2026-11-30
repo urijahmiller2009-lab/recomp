@@ -1,4 +1,5 @@
 import { warmOcr, ocrWarmed } from '../lib/receipt';
+import { mealTimes } from '../lib/defaults';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getKV, setKV } from '../db';
@@ -59,6 +60,13 @@ function FoodSettings({ s, put }: { s: Settings; put: (p: Partial<Settings>) => 
         <div className="small muted">Add a free api.data.gov key to also search USDA's branded foods. Generic foods already work offline without it.</div>
         <input className="input" placeholder="api.data.gov key" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
         <button className="btn" onClick={() => { put({ usdaApiKey: key.trim() || undefined }); toast('Saved'); }}>Save key</button>
+      </div>
+      <div className="card col">
+        <div className="b">Meal times</div>
+        <div className="small muted">Add food picks the meal by the time of day.</div>
+        <div className="grid3">
+          {(['lunch', 'snack', 'dinner'] as const).map((k) => <label key={k} className="field">{k === 'lunch' ? 'Lunch from' : k === 'snack' ? 'Snack from' : 'Dinner from'}<input className="input" type="time" value={mealTimes(s)[k]} onChange={(e) => e.target.value && put({ mealTimes: { ...mealTimes(s), [k]: e.target.value } })} /></label>)}
+        </div>
       </div>
       <div className="card col">
         <div className="b">Receipts</div>
@@ -190,6 +198,7 @@ function Lifting({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void 
     <div>
       <div className="card list">
         <Row label="Rest timer (seconds)" sub="Default 2:30"><NumInput value={s.restTimerSec} onChange={(v) => v !== '' && put({ restTimerSec: v })} /></Row>
+        <Row label="Sound" sub="Short beep when the rest timer ends"><input type="checkbox" checked={s.soundOn !== false} onChange={(e) => put({ soundOn: e.target.checked })} style={{ width: 24, height: 24 }} aria-label="Sound on" /></Row>
         <div className="li"><div className="grow"><div className="small">Rotation start</div><div className="tiny muted">Week A = Day 1 + Day 2</div></div><input type="date" className="input" style={{ width: 160 }} value={s.rotationStart} onChange={(e) => put({ rotationStart: e.target.value })} /></div>
       </div>
       <h3 className="mb">Weight steps per exercise</h3>
@@ -241,7 +250,7 @@ function DataSettings({ s }: { s: Settings }) {
       </div>
       <div className="card col">
         <div className="small">Import replaces all data on this phone with the file's contents. Your API key stays.</div>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; if (!confirm('Replace all data on this phone with this backup?')) return; try { await importData(await f.text()); toast('Imported'); nav('/today'); } catch (err: any) { toast(`Import failed: ${err.message}`); } }} />
+        <input ref={file} type="file" accept="application/json,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; if (!confirm('Replace all data on this phone with this backup?')) return; try { await importData(await f.text()); toast('Imported'); nav('/food'); } catch (err: any) { toast(`Import failed: ${err.message}`); } }} />
         <button className="btn" onClick={() => file.current?.click()}><Icon name="upload" size={18} />Import JSON</button>
       </div>
     </div>

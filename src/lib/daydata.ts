@@ -1,6 +1,7 @@
 // Builds streak inputs and mini streaks from the schedule, diary and check-offs.
 import { db, getKV } from '../db';
-import type { ISODate, SuppItem } from '../types';
+import type { ISODate, SuppItem, Meal } from '../types';
+import { todayChecks, isPerfect } from './checks';
 import { buildPlans, type Ctx } from './schedule';
 import { addDays, daysBetween, dow, weekStart } from './dates';
 import { dailyTotals } from './macros';
@@ -8,7 +9,7 @@ import { computeStreak, runStreak, type StreakDay } from './streaks';
 
 export async function streakData(ctx: Ctx) {
   const today = ctx.today;
-  const [diary, checks, weighIns] = await Promise.all([db.diary.where('date').aboveOrEqual(addDays(today, -400)).toArray(), db.dayChecks.toArray(), db.weighIns.toArray()]);
+  const [diary, checks, weighIns, water] = await Promise.all([db.diary.where('date').aboveOrEqual(addDays(today, -400)).toArray(), db.dayChecks.toArray(), db.weighIns.toArray(), db.waterLog.where('date').aboveOrEqual(addDays(today, -400)).toArray()]);
   const tot = dailyTotals(diary);
   const firstData = [...Object.keys(tot), ...ctx.sessions.map((s) => s.date), ...checks.map((c) => c.date), today].filter((d) => d <= today).sort()[0];
   const start = daysBetween(firstData, today) > 400 ? addDays(today, -400) : firstData;
@@ -25,6 +26,13 @@ export async function streakData(ctx: Ctx) {
     return { date: d, planDone, proteinOk: (tot[d]?.p ?? 0) >= 160, protectedDay: evProtected || restDone, hasData: (tot[d]?.kcal ?? 0) > 0 || p.sessions.length > 0 || !!c };
   });
   const main = computeStreak(days, today);
+  // perfect days: all 5 checkmarks (never affects the streak itself)
+  const oz: Record<string, number> = {}; for (const w of water) oz[w.date] = (oz[w.date] ?? 0) + w.oz;
+  const mealsBy: Record<string, Meal[]> = {}; for (const e of diary) (mealsBy[e.date] ??= []).push(e.meal);
+  const checksFor = (d: ISODate) => { const p = plans[d]; return todayChecks({ workoutDone: days.find((x) => x.date === d)?.planDone ?? false, protein: tot[d]?.p ?? 0, waterOz: oz[d] ?? 0, waterGoal: p.practice ? ctx.settings.waterGoalPractice : ctx.settings.waterGoal, meals: mealsBy[d] ?? [], sleepLogged: chk[d]?.sleepHours != null }); };
+  const perfect: Record<ISODate, boolean> = {};
+  for (const d of dates) perfect[d] = isPerfect(checksFor(d));
+  const perfectCount = Object.values(perfect).filter(Boolean).length;
   const logged = runStreak(dates, (d) => (tot[d]?.kcal ?? 0) > 0);
   const protein = runStreak(dates, (d) => (tot[d]?.p ?? 0) >= 160);
   const workout = runStreak(dates, (d) => plans[d].status === 'done' || plans[d].status === 'replaced', (d) => !plans[d].isLift && !plans[d].cardio);
@@ -36,7 +44,7 @@ export async function streakData(ctx: Ctx) {
   if (t.isLift || t.cardio) need.push(t.status === 'done' || t.status === 'replaced' ? `${t.cardio ? 'Cardio' : 'Lift'} done` : `${t.cardio ? 'Cardio' : 'Lift'} to do`);
   else need.push(chk[today]?.restDone || t.restDay ? 'Rest day checked off' : 'Check off your rest/practice day');
   need.push(`Protein ${Math.round(tot[today]?.p ?? 0)} / 160 g`);
-  return { main, days, plans, logged, protein, workout, weigh, todayNeed: need.join('. '), todayTotals: tot[today] };
+  return { main, days, plans, perfect, perfectCount, todayChecks: checksFor(today), logged, protein, workout, weigh, todayNeed: need.join('. '), todayTotals: tot[today] };
 }
 
 export const DEFAULT_SUPPS: SuppItem[] = [

@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { installUndo } from './lib/undo';
 import type {
   Settings, KV, CalEvent, DayOverride, Session, SlotResolution, Target, MaxRecord, TrackedMax, PR, Template,
   Food, DiaryEntry, MealRating, SavedMeal, WeekPlan, SwapLog, PantryItem, GroceryCheck, WeighIn, Measurement,
@@ -79,6 +80,7 @@ export class RecompDB extends Dexie {
 }
 
 export const db = new RecompDB();
+installUndo(db);
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 'main',

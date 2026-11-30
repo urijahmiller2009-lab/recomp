@@ -11,6 +11,11 @@ import { GoalRouter } from './screens/Goal';
 import { CoachScreen } from './screens/Coach';
 import { SettingsScreen } from './screens/Settings';
 import { MilestoneHost } from './screens/Streak';
+import { SleepHost } from './screens/Today5';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from './db';
+import { setMealTimesCache } from './lib/defaults';
+import { setSoundOn } from './lib/hooks';
 
 const TABS = [
   { id: 'food', label: 'Food', icon: 'food' },
@@ -40,10 +45,12 @@ function stripDate() {
 
 export function App() {
   const route = useRoute();
-  const msg = useToast();
+  const [msg, closeToast] = useToast();
   const today = useToday();
   const top = route.parts[0] ?? 'food';
   const hiddenAt = useRef<number | null>(null);
+  const settings = useLiveQuery(() => db.settings.get('main'), []);
+  useEffect(() => { setMealTimesCache(settings?.mealTimes); setSoundOn(settings?.soundOn !== false); }, [settings?.mealTimes, settings?.soundOn]);
 
   useEffect(() => { if (TAB_IDS.includes(top)) store.set('lastTab', top); }, [top]);
   // once, in the background: download the on-device receipt reader so Scan receipt works offline
@@ -95,7 +102,8 @@ export function App() {
       </nav>
       <RatingHost />
       <MilestoneHost />
-      {msg && <div className="toast">{msg}</div>}
+      <SleepHost />
+      {msg && <div className="toast" role="status"><span>{msg.text}</span>{msg.action && <button className="undo" onClick={() => { msg.action!.run(); closeToast(); }}>{msg.action.label}</button>}</div>}
     </>
   );
 }

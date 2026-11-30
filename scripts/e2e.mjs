@@ -17,6 +17,8 @@ const skipSheets = async () => { for (let i = 0; i < 3; i++) { const s = page.lo
 
 // cold start -> Food (first time), on today
 await page.goto(BASE); await page.waitForTimeout(1500);
+// morning sleep check-in (asked once): answer it
+if (await page.waitForSelector('.sheet:has-text("How long did you sleep")', { timeout: 5000 }).catch(() => null)) { await page.click('.sheet button:text-is("8")'); await page.waitForTimeout(300); log('sleep check-in answered'); }
 log('cold start route:', page.url().split('#')[1], '|', await page.locator('.datenav .label').first().innerText());
 // wait for USDA load
 await page.waitForFunction(() => !document.body.innerText.includes('Setting up the offline food database'), null, { timeout: 60000 });
@@ -95,6 +97,7 @@ await page.clock.setSystemTime(new Date('2026-12-02T06:00:00'));
 await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
 await page.waitForTimeout(1500);
 log('after new day (Food):', page.url().split('#')[1], '|', await page.locator('.datenav .label').first().innerText());
+log('sleep asked again on the new day:', !!(await page.waitForSelector('.sheet:has-text("How long did you sleep")', { timeout: 4000 }).catch(() => null))); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 await page.click('.tab:has-text("Lift")'); await page.waitForTimeout(1000);
 log('after new day (Lift):', await page.locator('.datenav .label').first().innerText());
 

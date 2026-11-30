@@ -3,7 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getKV, setKV } from '../db';
 import { Icon } from '../components/Icon';
 import { SubHeader } from '../components/ui';
-import { Confetti } from '../components/nav';
+import type { DayPlan } from '../lib/schedule';
+import { dayTypeColor } from '../lib/colors';
 import { useToday, useCtx } from '../lib/hooks';
 import { streakData } from '../lib/daydata';
 import { MILESTONES, type StreakMark } from '../lib/streaks';
@@ -17,16 +18,19 @@ export function useStreak(ctx: Ctx | undefined) {
 
 const ICON: Record<StreakMark, string | null> = { counted: 'check', protected: 'shield', freeze: 'snowflake', missed: null, pending: null, none: null };
 
-export function StreakStrip({ marks, today }: { marks: Record<string, StreakMark>; today: string }) {
+export function StreakStrip({ marks, today, perfect, plans }: { marks: Record<string, StreakMark>; today: string; perfect?: Record<string, boolean>; plans?: Record<string, DayPlan> }) {
   return (
     <div className="streak-strip">
       {weekDates(today).map((d) => {
         const m: StreakMark = d > today ? 'none' : marks[d] ?? 'none';
-        const cls = d === today && m !== 'counted' ? 'pending' : m === 'none' ? '' : m;
+        const gold = !!perfect?.[d];
+        const cls = gold ? 'perfect' : d === today && m !== 'counted' ? 'pending' : m === 'none' ? '' : m;
+        const icon = gold ? 'flame' : ICON[m];
         return (
           <div key={d} className="center">
             <div className="tiny muted" style={{ marginBottom: 4 }}>{DOW_SHORT[dow(d)][0]}</div>
-            <div className={`streak-dot ${cls}`} title={m}>{ICON[m] && <Icon name={ICON[m]!} size={16} stroke={2.4} />}</div>
+            <div className={`streak-dot ${cls}`} title={gold ? 'Perfect day' : m}>{icon && <Icon name={icon} size={16} stroke={2.4} />}</div>
+            {plans?.[d] && <div className="type-bar" style={{ background: dayTypeColor(plans[d]) }} />}
           </div>
         );
       })}
@@ -55,7 +59,7 @@ export function StreakCard() {
         </div>
         {s.main.freezes > 0 && <span className="chip" style={{ color: 'var(--carbs)' }}><Icon name="snowflake" size={14} />{s.main.freezes}</span>}
       </div>
-      <StreakStrip marks={s.main.marks} today={today} />
+      <StreakStrip marks={s.main.marks} today={today} perfect={s.perfect} plans={s.plans} />
       {risk && <div className="small mt" style={{ color: 'var(--fat)' }}>{protein < 160 ? `Log dinner to keep your ${n}-day streak.` : `Finish today's plan to keep your ${n}-day streak.`}</div>}
     </button>
   );
@@ -83,10 +87,11 @@ export function StreakScreen() {
           <div><div className="b" style={{ fontSize: 22 }}>{s.main.total}</div><div className="small muted">On-plan days</div></div>
           <div><div className="b" style={{ fontSize: 22 }}>{s.main.freezes}/2</div><div className="small muted">Freezes</div></div>
         </div>
-        <StreakStrip marks={s.main.marks} today={today} />
+        <StreakStrip marks={s.main.marks} today={today} perfect={s.perfect} plans={s.plans} />
+        <div className="row mt" style={{ justifyContent: 'center', gap: 8 }} data-testid="perfect-days"><span style={{ color: 'var(--gold)' }}><Icon name="flame" size={20} /></span><span className="b">{s.perfectCount} perfect day{s.perfectCount === 1 ? '' : 's'}</span><span className="small muted">(all 5 checkmarks)</span></div>
       </div>
       <div className="card small">
-        A day counts when you do the day's plan (lift, cardio, or check off rest/practice) <b>and</b> hit 160 g protein. Games, tournaments, travel, sick days and checked-off rest days are protected (shield). Every 7 counted days earns a freeze (max 2), used automatically on a missed day.
+        A day counts when you do the day's plan (lift, cardio, or check off rest/practice) <b>and</b> hit 160 g protein. Games, tournaments, travel, sick days and checked-off rest days are protected (shield). Every 7 counted days earns a freeze (max 2), used automatically on a missed day. A gold flame is a perfect day: all 5 of today's checkmarks (workout, protein, water, food, sleep). Water and sleep never break the streak.
       </div>
       <div className="card">
         <div className="row between mb"><button className="icon-btn plain" onClick={() => setMonth(month - 1)}><Icon name="left" /></button><b>{MONTHS_LONG[d0.getMonth()]} {d0.getFullYear()}</b><button className="icon-btn plain" onClick={() => setMonth(month + 1)}><Icon name="right" /></button></div>
@@ -134,12 +139,8 @@ export function MilestoneHost() {
     })();
   }, [s?.main.current]);
   if (show == null) return null;
-  return (
-    <>
-      <Confetti show />
-      <div className="toast flame-burst" style={{ bottom: '45%', fontSize: 20 }}><span style={{ color: 'var(--accent)' }}><Icon name="flame" /></span> {show}-day streak!</div>
-    </>
-  );
+  // no confetti or animation: a plain note
+  return <div className="toast" role="status" style={{ bottom: 'calc(var(--safe-bottom) + 140px)' }}><span style={{ color: 'var(--accent)' }}><Icon name="flame" size={18} /></span>{show}-day streak</div>;
 }
 
 export { db };

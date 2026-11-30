@@ -107,7 +107,7 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
             <div className="row"><input className="input" placeholder={s.name} value={tplName} onChange={(e) => setTplName(e.target.value)} />
               <button className="btn" onClick={async () => { await db.templates.add({ name: tplName || s.name, kind: s.kind === 'school' ? 'school' : 'custom', category: s.category, exercises: s.exercises.map((e) => ({ name: e.name, exId: e.exId, sets: e.sets.length, reps: e.pctNote ?? '7-10', group: e.group })) }); toast('Template saved'); }}>Save</button></div>
           </div>
-          <button className="btn primary block" onClick={() => nav('/today')}>Done</button>
+          <button className="btn primary block" onClick={() => nav('/lift')}>Done</button>
         </>
       )}
     </Sheet>

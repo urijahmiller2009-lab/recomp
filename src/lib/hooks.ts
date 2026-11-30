@@ -6,6 +6,7 @@ import { buildPlans, type Ctx, type DayPlan } from './schedule';
 import { adaptiveTDEE, dayTargets, type Targets } from './macros';
 import { guardrailStatus } from './analysis';
 import type { Settings } from '../types';
+import { undoable, undoEntry, lastUndoId } from './undo';
 
 /** Current local date; refreshes on foreground, focus and past midnight. */
 export function useToday(): string {
@@ -55,18 +56,34 @@ export function targetsFor(settings: Settings, plan: DayPlan | undefined, engine
   return dayTargets(settings, tier, engine?.tdee ?? null, !!engine?.guard.active, !!plan?.practice || tier === 'practice');
 }
 
-// ---------- toast ----------
-type Listener = (msg: string) => void;
+// ---------- toast (with optional Undo) ----------
+export interface ToastMsg { id: number; text: string; action?: { label: string; run: () => void } }
+type Listener = (m: ToastMsg) => void;
 const listeners = new Set<Listener>();
-export function toast(msg: string) { listeners.forEach((l) => l(msg)); }
-export function useToast() {
-  const [msg, setMsg] = useState<string | null>(null);
+let tid = 0;
+export function toast(text: string, action?: ToastMsg['action']) { const m = { id: ++tid, text, action }; listeners.forEach((l) => l(m)); }
+export function useToast(): [ToastMsg | null, () => void] {
+  const [msg, setMsg] = useState<ToastMsg | null>(null);
   useEffect(() => {
     let t: any;
-    const l: Listener = (m) => { setMsg(m); clearTimeout(t); t = setTimeout(() => setMsg(null), 2600); };
-    listeners.add(l); return () => { listeners.delete(l); };
+    const l: Listener = (m) => { setMsg(m); clearTimeout(t); t = setTimeout(() => setMsg(null), m.action ? 5000 : 2600); };
+    listeners.add(l); return () => { listeners.delete(l); clearTimeout(t); };
   }, []);
-  return msg;
+  return [msg, () => setMsg(null)];
+}
+/** Do an everyday action instantly and offer Undo for ~5 seconds. */
+export async function act<T>(label: string, fn: () => Promise<T>): Promise<T> {
+  const out = await undoable(label, fn);
+  const id = lastUndoId();
+  if (id) toast(label, { label: 'Undo', run: () => { undoEntry(id).then((ok) => ok && toast('Undone')); } });
+  return out;
+}
+
+/** false only when the device clearly has no camera (most laptops without one); unknown counts as yes */
+export function useHasCamera() {
+  const [has, setHas] = useState(true);
+  useEffect(() => { const md = navigator.mediaDevices; if (!md?.enumerateDevices) { setHas(false); return; } md.enumerateDevices().then((ds) => setHas(ds.some((d) => d.kind === 'videoinput'))).catch(() => {}); }, []);
+  return has;
 }
 
 export function useOnline() {
@@ -78,7 +95,10 @@ export function useOnline() {
 /** Beep + vibrate (iOS Safari ignores vibrate; beep via WebAudio). */
 let actx: AudioContext | null = null;
 export function unlockAudio() { try { actx = actx ?? new (window.AudioContext || (window as any).webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch { /* ignore */ } }
+let soundOn = true;
+export function setSoundOn(v: boolean) { soundOn = v; }
 export function beep(times = 2, freq = 880) {
+  if (!soundOn) return;
   try {
     unlockAudio();
     if (actx) for (let i = 0; i < times; i++) {
@@ -88,5 +108,4 @@ export function beep(times = 2, freq = 880) {
       o.start(t); o.stop(t + 0.24);
     }
   } catch { /* ignore */ }
-  try { navigator.vibrate?.([200, 100, 200]); } catch { /* ignore */ }
 }

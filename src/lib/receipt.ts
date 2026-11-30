@@ -184,11 +184,7 @@ export function findSameOrder(recipes: Recipe[], restaurant: string, items: Revi
 }
 export function restaurantNames(recipes: Recipe[]): string[] { return [...new Set(recipes.filter((r) => r.restaurant).map((r) => r.restaurant!.name))].sort(); }
 
-/** Meal that fits the time of day (for "Save and log now"). */
-export function mealForTime(d = new Date()): Meal {
-  const h = d.getHours() + d.getMinutes() / 60;
-  return h < 10.5 ? 'breakfast' : h < 15 ? 'lunch' : h < 17 ? 'snack' : 'dinner';
-}
+export { mealForTime } from './defaults';
 export function orderText(items: { name: string; qty: number; modifiers: string[]; portion?: number }[]): string[] {
   return items.map((i) => `${i.qty} x ${i.name}${i.modifiers.length ? `, ${i.modifiers.join(', ')}` : ''}${i.portion != null && i.portion !== 1 ? ` (I eat ${i.portion === 0.5 ? 'half' : Math.round(i.portion * 100) + '%'})` : ''}`);
 }

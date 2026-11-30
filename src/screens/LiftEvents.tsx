@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { Icon } from '../components/Icon';
 import { Sheet, SubHeader, Empty } from '../components/ui';
-import { useToday, toast } from '../lib/hooks';
+import { useToday, toast, act } from '../lib/hooks';
 import { fmtShort } from '../lib/dates';
 import { EVENT_LABEL } from '../data/schedule';
 import type { CalEvent, EventType } from '../types';
@@ -23,7 +23,7 @@ export function EventsScreen() {
           <div key={e.id} className="li">
             <div className="grow"><div className="b">{e.title}</div><div className="small muted">{EVENT_LABEL[e.type]} | {fmtShort(e.start)}{e.end !== e.start ? ` - ${fmtShort(e.end)}` : ''}</div></div>
             <button className="icon-btn plain" onClick={() => { setEv(e); setOpen(true); }}><Icon name="edit" size={18} /></button>
-            <button className="icon-btn plain" onClick={() => db.events.delete(e.id!)}><Icon name="trash" size={18} /></button>
+            <button className="icon-btn plain" onClick={() => act(`Removed ${e.title}`, () => db.events.delete(e.id!))}><Icon name="trash" size={18} /></button>
           </div>
         ))}
       </div>

@@ -9,7 +9,7 @@ import { Icon } from '../components/Icon';
 import { NumInput, Seg, Sheet, SubHeader, Empty, Ring, Bar } from '../components/ui';
 import { TopBar, SubTabs, DateNav, useSwipe, MoreMenu } from '../components/nav';
 import { askRating } from '../components/RateMeal';
-import { useToday, useCtx, usePlans, useEngine, targetsFor, toast, useOnline } from '../lib/hooks';
+import { useToday, useCtx, usePlans, useEngine, targetsFor, toast, useOnline, act, useHasCamera } from '../lib/hooks';
 import { addDays, fmtShort, today as todayISO } from '../lib/dates';
 import { sumMacros, scaleMacros, kcalFrom } from '../lib/macros';
 import { logFood, quickAdd, fmtServ, amountLabel } from '../lib/food';
@@ -19,6 +19,10 @@ import { suppItems } from '../lib/daydata';
 import { usualSlots, logUsual } from '../lib/usual';
 import { isDisliked } from '../data/foods';
 import { StreakCard } from './Streak';
+import { FiveChecks } from './Today5';
+import { MealCard, PrimaryButton } from '../components/kit';
+import { mealForTime, mealTimes, lastServings, rankByTimeOfDay, waterOrder } from '../lib/defaults';
+import { getKV as _getKV, setKV } from '../db';
 import { FoodEditor, MyFoods, ScanScreen, NutritionLabel } from './FoodExtra';
 import { ReceiptScreen } from './Receipt';
 import { RecipeBook, RecipeDetail, RecipeEditor, WeeklyPlan, GroceryScreen, PrepScreen, SushiScreen, LikesScreen, ReportsScreen, PantryScreen } from './FoodPlan';
@@ -32,9 +36,9 @@ export const FOOD_TABS = [
 export function FoodRouter({ route }: { route: Route }) {
   const p = route.parts, q = route.q;
   switch (p[1]) {
-    case 'add': return <AddFood meal={(q.get('meal') as Meal) ?? 'snack'} date={q.get('date') ?? undefined} tab={q.get('tab') ?? undefined} />;
+    case 'add': return <AddFood meal={(q.get('meal') as Meal) ?? mealForTime()} date={q.get('date') ?? undefined} tab={q.get('tab') ?? undefined} />;
     case 'food': return <FoodEditor id={p[2] === 'new' ? undefined : +p[2]} barcode={q.get('barcode') ?? undefined} />;
-    case 'scan': return <ScanScreen meal={(q.get('meal') as Meal) ?? 'snack'} date={q.get('date') ?? undefined} usual={q.get('usual') != null ? +q.get('usual')! : undefined} />;
+    case 'scan': return <ScanScreen meal={(q.get('meal') as Meal) ?? mealForTime()} date={q.get('date') ?? undefined} usual={q.get('usual') != null ? +q.get('usual')! : undefined} />;
     case 'receipt': return <ReceiptScreen key={q.toString()} meal={(q.get('meal') as Meal) ?? undefined} date={q.get('date') ?? undefined} editId={q.get('edit') ?? undefined} />;
     case 'recipes': return <RecipeBook tag={q.get('tag') ?? undefined} />;
     case 'recipe': return p[2] === 'new' || p[3] === 'edit' ? <RecipeEditor id={p[2] === 'new' ? undefined : decodeURIComponent(p[2])} /> : <RecipeDetail id={decodeURIComponent(p[2])} meal={(q.get('meal') as Meal) ?? undefined} date={q.get('date') ?? undefined} servings={q.get('servings') ? +q.get('servings')! : undefined} />;
@@ -75,6 +79,9 @@ function Meals({ date }: { date?: string }) {
   const engine = useEngine(today);
   const entries = useLiveQuery(() => db.diary.where('date').equals(d).toArray(), [d]) ?? [];
   const water = useLiveQuery(() => db.waterLog.where('date').equals(d).toArray(), [d]) ?? [];
+  const yesterday = useLiveQuery(() => db.diary.where('date').equals(addDays(d, -1)).toArray(), [d]) ?? [];
+  const hasCamera = useHasCamera();
+  const settingsMT = ctx?.settings;
   const [edit, setEdit] = useState<DiaryEntry | null>(null);
   const [copyOpen, setCopyOpen] = useState<Meal | null>(null);
   const [suggestFor, setSuggestFor] = useState<Meal | null>(null);
@@ -97,6 +104,7 @@ function Meals({ date }: { date?: string }) {
       {plan.banners.map((b, i) => <div key={i} className="card accent small">{b}{b.startsWith('Sushi') && <button className="btn sm primary mt block" onClick={() => nav('/food/sushi')}>Open Sushi Mode</button>}</div>)}
       {engine?.guard.active && <div className="card warn small"><b>Eat more - you're cutting too fast.</b> Calories are raised by {ctx.settings.guardrailBoost} until the trend is back in range.</div>}
 
+      {d === today && <FiveChecks />}
       {/* Rings */}
       <div className="card">
         <div className="ring-row">
@@ -110,7 +118,7 @@ function Meals({ date }: { date?: string }) {
           </div>
         </div>
         <button className="row mt" style={{ background: 'none', border: 0, width: '100%', padding: 0, color: 'var(--text)' }} onClick={() => jump('water')}>
-          <Ring value={oz} goal={waterGoal} color="var(--carbs)" size={52} stroke={6} label={<Icon name="water" size={18} />} />
+          <Ring value={oz} goal={waterGoal} color="var(--water)" size={52} stroke={6} label={<Icon name="water" size={18} />} />
           <div className="grow" style={{ textAlign: 'left' }}><div className="b">Water {oz} / {waterGoal} oz</div><div className="small muted">{Math.max(0, waterGoal - oz)} oz left</div></div>
           <span className="small muted">{Math.max(0, Math.round(t.p - eaten.p))} g protein to go</span>
         </button>
@@ -123,13 +131,16 @@ function Meals({ date }: { date?: string }) {
       {MEALS.map((m) => {
         const xs = entries.filter((e) => e.meal === m);
         const mm = sumMacros(xs);
+        const yest = yesterday.filter((e) => e.meal === m);
         return (
-          <div key={m} id={`meal-${m}`} className="card">
-            <div className="row between mb">
-              <h2>{MEAL_LABEL[m]}{xs.length > 0 && <span className="muted" style={{ fontSize: 16, fontWeight: 500 }}> - {Math.round(mm.kcal)} cal - {Math.round(mm.p)} g protein</span>}</h2>
-              <button className="icon-btn plain" onClick={() => setCopyOpen(m)} aria-label="Copy from another day"><Icon name="copy" size={20} /></button>
-            </div>
-            {m === 'breakfast' && <button className="btn block mb" onClick={async () => { const s = await usualSlots(); if (s.every((x) => x.foodId)) { await logUsual(d); toast('Logged my usual breakfast'); } else setUsualOpen(true); }}><Icon name="star" size={18} />Log my usual breakfast</button>}
+          <MealCard key={m} id={`meal-${m}`} title={MEAL_LABEL[m]} kcal={mm.kcal} protein={mm.p}
+            action={<button className="icon-btn plain" onClick={() => setCopyOpen(m)} aria-label="Copy from another day"><Icon name="copy" size={20} /></button>}>
+            {!xs.length && (m === 'breakfast' || yest.length > 0) && (
+              <div className="row wrap mb" style={{ gap: 8 }}>
+                {m === 'breakfast' && <button className="chip on" style={{ minHeight: 40, fontSize: 14.5 }} onClick={async () => { const s = await usualSlots(); if (s.every((x) => x.foodId)) await act('Logged my usual breakfast', () => logUsual(d)); else setUsualOpen(true); }}><Icon name="star" size={15} />My usual breakfast</button>}
+                {yest.length > 0 && <button className="chip" style={{ minHeight: 40, fontSize: 14.5, maxWidth: '100%' }} data-testid={`same-${m}`} onClick={() => act(`Copied yesterday's ${MEAL_LABEL[m].toLowerCase()}`, () => db.diary.bulkAdd(yest.map(({ id, ...e }) => ({ ...e, date: d, ts: Date.now() }))))}><Icon name="copy" size={15} /><span className="ellip">Same as yesterday: {yest.map((e) => e.name).join(', ')}</span></button>}
+              </div>
+            )}
             <div className="list">
               {xs.map((e) => (
                 <button key={e.id} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', color: 'var(--text)' }} onClick={() => setEdit(e)}>
@@ -140,12 +151,13 @@ function Meals({ date }: { date?: string }) {
             </div>
             <div className="grid2 mt" style={{ gap: 8 }}>
               <button className="btn sm primary" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/add?meal=${m}&date=${d}`)}><Icon name="search" size={16} />Search</button>
-              <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/scan?meal=${m}&date=${d}`)}><Icon name="scan" size={16} />Scan barcode</button>
+              {hasCamera ? <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/scan?meal=${m}&date=${d}`)}><Icon name="scan" size={16} />Scan barcode</button>
+                : <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/add?meal=${m}&date=${d}&tab=recent`)}><Icon name="list" size={16} />Recent</button>}
               <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/receipt?meal=${m}&date=${d}`)}><Icon name="receipt" size={16} />Scan receipt</button>
               <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => setQaFor(m)}><Icon name="plus" size={16} />Quick add</button>
             </div>
             <button className="btn sm ghost block mt" onClick={() => setSuggestFor(m)}><Icon name="book" size={16} />Suggest a meal</button>
-          </div>
+          </MealCard>
         );
       })}
 
@@ -157,6 +169,7 @@ function Meals({ date }: { date?: string }) {
       <QuickAddSheet meal={qaFor} date={d} onClose={() => setQaFor(null)} />
       <SuggestSheet meal={suggestFor} date={d} left={{ kcal: t.kcal - eaten.kcal, p: t.p - eaten.p }} onClose={() => setSuggestFor(null)} />
       <UsualSheet open={usualOpen} date={d} onClose={() => setUsualOpen(false)} />
+      <PrimaryButton icon="plus" testId="add-food" onClick={() => nav(`/food/add?meal=${mealForTime(new Date(), mealTimes(settingsMT))}&date=${d}`)}>Add food</PrimaryButton>
     </div>
   );
 }
@@ -200,20 +213,27 @@ function AppetiteHelper({ date, eaten, t, isLift, onSuggest }: { date: string; e
 // ---------------- Water ----------------
 function WaterCard({ date, entries, goal, practice }: { date: string; entries: { id?: number; oz: number; ts: number }[]; goal: number; practice: boolean }) {
   const [custom, setCustom] = useState<number | ''>('');
+  const counts = useLiveQuery(() => _getKV<Record<string, number>>('waterBtn', {}), []) ?? {};
   const oz = entries.reduce((a, w) => a + w.oz, 0);
-  const add = (n: number) => db.waterLog.add({ date, oz: n, ts: Date.now() });
+  const add = async (n: number, btn = false) => {
+    await act(`Added ${n} oz water`, () => db.waterLog.add({ date, oz: n, ts: Date.now() }));
+    if (btn) await setKV('waterBtn', { ...counts, [n]: (counts[n] ?? 0) + 1 }); // remember the favorite button (not part of undo)
+  };
+  const order = waterOrder(counts);
   const remind = practice && new Date().getHours() >= 15 && oz < goal / 2 && date === todayISO();
   return (
     <div id="water" className="card">
       <h2 className="mb">Water for the Day</h2>
       <div className="row">
-        <Ring value={oz} goal={goal} color="var(--carbs)" size={104} stroke={11} label={<><div className="big-key" style={{ fontSize: 28 }}>{oz}</div><div className="small muted">oz</div></>} />
+        <Ring value={oz} goal={goal} color="var(--water)" size={104} stroke={11} label={<><div className="big-key" style={{ fontSize: 28 }}>{oz}</div><div className="small muted">oz</div></>} />
         <div className="grow"><div className="b" style={{ fontSize: 18 }}>{oz} of {goal} oz</div><div className="small muted">{practice ? 'Practice-day goal' : 'Daily goal'} | {Math.max(0, goal - oz)} oz left</div></div>
       </div>
-      {remind && <div className="small mt" style={{ color: 'var(--fat)' }}>Under half your water goal and practice is coming - drink up.</div>}
-      <div className="grid3 mt">{[8, 16, 24].map((n) => <button key={n} className="btn primary" onClick={() => add(n)}>+{n} oz</button>)}</div>
+      {remind && <div className="small mt" style={{ color: 'var(--warn)' }}>Under half your water goal and practice is coming - drink up.</div>}
+      <div className="grid4 mt" style={{ gap: 8 }}>
+        {order.map((n, i) => <button key={n} className="btn primary" data-testid={`water-${n}`} style={i === 0 ? { gridColumn: 'span 2', minHeight: 56, fontSize: 19 } : { minHeight: 56 }} onClick={() => add(n, true)}>+{n} oz</button>)}
+      </div>
       <div className="row mt"><NumInput value={custom} onChange={setCustom} placeholder="Custom oz" /><button className="btn" disabled={!custom} onClick={() => { add(+custom); setCustom(''); }}>Add</button></div>
-      {entries.length > 0 && <div className="list mt">{[...entries].reverse().map((w) => <div key={w.id} className="li"><span className="grow">{w.oz} oz</span><span className="small muted">{new Date(w.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span><button className="btn sm ghost" onClick={() => db.waterLog.delete(w.id!)}>Undo</button></div>)}</div>}
+      {entries.length > 0 && <div className="list mt">{[...entries].reverse().map((w) => <div key={w.id} className="li"><span className="grow">{w.oz} oz</span><span className="small muted">{new Date(w.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span><button className="btn sm ghost" onClick={() => act(`Removed ${w.oz} oz water`, () => db.waterLog.delete(w.id!))}>Remove</button></div>)}</div>}
     </div>
   );
 }
@@ -232,7 +252,7 @@ function SuppCard({ date, practiceOrCardio, proteinShort }: { date: string; prac
           const log = logs.find((l) => l.itemId === i.id);
           const need = i.when === 'needProtein' && h >= 17 && proteinShort >= 30 && !log;
           return (
-            <button key={i.id} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', color: 'var(--text)' }} onClick={() => log ? db.suppLog.delete(log.key) : db.suppLog.put({ key: `${date}:${i.id}`, date, itemId: i.id, takenAt: Date.now() })}>
+            <button key={i.id} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', color: 'var(--text)' }} onClick={() => act(log ? `Unchecked ${i.name}` : `${i.name} checked`, async () => { if (log) await db.suppLog.delete(log.key); else await db.suppLog.put({ key: `${date}:${i.id}`, date, itemId: i.id, takenAt: Date.now() }); })}>
               <span className={`check ${log ? 'on' : ''}`} style={{ width: 40, height: 40 }}><Icon name="check" size={20} /></span>
               <div className="grow"><div style={{ fontSize: 16 }}>{i.name}</div>
                 <div className="small muted">{log ? `Taken ${new Date(log.takenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : need ? <span style={{ color: 'var(--fat)' }}>Need it today? You're {Math.round(proteinShort)} g short on protein.</span> : i.note ?? ''}</div></div>
@@ -261,7 +281,7 @@ function UsualSheet({ open, date, onClose }: { open: boolean; date: string; onCl
           </div>
         ))}
       </div>
-      <button className="btn primary block mt" disabled={!slots.every((s) => s.foodId)} onClick={async () => { await logUsual(date); toast('Logged my usual breakfast'); onClose(); }}>Log my usual breakfast</button>
+      <button className="btn primary block mt" disabled={!slots.every((s) => s.foodId)} onClick={async () => { await act('Logged my usual breakfast', () => logUsual(date)); onClose(); }}>Log my usual breakfast</button>
     </Sheet>
   );
 }
@@ -284,7 +304,7 @@ function SuggestSheet({ meal, date, left, onClose }: { meal: Meal | null; date: 
           <div className="row mt" style={{ gap: 12 }}><span className="b" style={{ color: 'var(--protein)' }}>{Math.round(m.p)} g protein</span><span className="b">{Math.round(m.kcal)} cal</span><span className="small muted">{fmtServ(servings)} serving{servings === 1 ? '' : 's'}</span></div>
           <div className="row mt" style={{ gap: 8 }}>
             <button className="btn sm grow" onClick={() => { onClose(); nav(`/food/recipe/${r.id}?meal=${meal}&date=${date}&servings=${servings}`); }}>View recipe</button>
-            <button className="btn sm primary grow" onClick={async () => { await logRecipe(date, meal, r, servings); toast('Logged'); onClose(); askRating({ key: r.id, name: r.name, date }); }}>Log it</button>
+            <button className="btn sm primary grow" onClick={async () => { await act(`Logged ${r.name}`, () => logRecipe(date, meal, r, servings)); onClose(); askRating({ key: r.id, name: r.name, date }); }}>Log it</button>
           </div>
         </div>
       ))}
@@ -299,7 +319,7 @@ function QuickAddSheet({ meal, date, onClose }: { meal: Meal | null; date: strin
   if (!meal) return null;
   return (
     <Sheet open onClose={onClose} title={`Quick add - ${MEAL_LABEL[meal]}`}>
-      <QuickAddForm meal={meal} qa={qa} setQa={setQa} onDone={async () => { const name = qa.name || (meal === 'dinner' ? "Mom's dinner" : 'Quick add'); await quickAdd(date, meal, name, +qa.p || 0, +qa.c || 0, +qa.f || 0); toast('Logged'); onClose(); askRating({ key: `quick:${name.toLowerCase()}`, name, date }); }} />
+      <QuickAddForm meal={meal} qa={qa} setQa={setQa} onDone={async () => { const name = qa.name || (meal === 'dinner' ? "Mom's dinner" : 'Quick add'); await act(`Logged ${name}`, () => quickAdd(date, meal, name, +qa.p || 0, +qa.c || 0, +qa.f || 0)); onClose(); askRating({ key: `quick:${name.toLowerCase()}`, name, date }); }} />
     </Sheet>
   );
 }
@@ -335,11 +355,11 @@ function EntrySheet({ entry, onClose }: { entry: DiaryEntry | null; onClose: () 
         <button className="btn primary" onClick={async () => {
           const n = +serv || entry.servings;
           const label = entry.foodId ? await db.foods.get(entry.foodId).then((f) => (f ? amountLabel(f, n) : entry.amountLabel)) : entry.recipeId ? `${fmtServ(n)} serving${n === 1 ? '' : 's'}` : entry.amountLabel;
-          await db.diary.update(entry.id!, { servings: n, meal, macros: entry.quick ? entry.macros : scaleMacros(per, n), amountLabel: label }); onClose();
+          await act(`Updated ${entry.name}`, () => db.diary.update(entry.id!, { servings: n, meal, macros: entry.quick ? entry.macros : scaleMacros(per, n), amountLabel: label })); onClose();
         }}>Save</button>
         {entry.recipeId && <button className="btn" onClick={() => { onClose(); nav(`/food/recipe/${entry.recipeId}`); }}><Icon name="book" size={18} />View recipe</button>}
         <button className="btn" onClick={() => { askRating({ key: entry.recipeId ?? entry.templateId ?? `food:${entry.foodId ?? entry.name}`, name: entry.name, date: entry.date }); onClose(); }}>Rate</button>
-        <button className="btn ghost danger" onClick={async () => { await db.diary.delete(entry.id!); onClose(); }}><Icon name="trash" size={18} />Delete</button>
+        <button className="btn ghost danger" onClick={async () => { onClose(); await act(`Removed ${entry.name}`, () => db.diary.delete(entry.id!)); }}><Icon name="trash" size={18} />Remove</button>
       </div>
     </Sheet>
   );
@@ -357,7 +377,7 @@ function CopySheet({ meal, date, onClose }: { meal: Meal | null; date: string; o
         <div className="grid2"><label className="field">From date<input type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
           <label className="field">Meal<select className="input" value={fromMeal} onChange={(e) => setFromMeal(e.target.value as Meal)}>{MEALS.map((m) => <option key={m} value={m}>{MEAL_LABEL[m]}</option>)}</select></label></div>
         <div className="small muted">{src.length ? src.map((e) => e.name).join(', ') : 'Nothing logged there.'}</div>
-        <button className="btn primary" disabled={!src.length} onClick={async () => { await db.diary.bulkAdd(src.map(({ id, ...e }) => ({ ...e, date, meal, ts: Date.now() }))); toast(`Copied ${src.length} item${src.length > 1 ? 's' : ''}`); onClose(); }}>Copy {src.length} item{src.length === 1 ? '' : 's'}</button>
+        <button className="btn primary" disabled={!src.length} onClick={async () => { await act(`Copied ${src.length} item${src.length > 1 ? 's' : ''}`, () => db.diary.bulkAdd(src.map(({ id, ...e }) => ({ ...e, date, meal, ts: Date.now() })))); onClose(); }}>Copy {src.length} item{src.length === 1 ? '' : 's'}</button>
         <button className="btn" onClick={() => setFrom(addDays(date, -1))}>Yesterday</button>
       </div>
     </Sheet>
@@ -384,8 +404,9 @@ function AddFood({ meal: meal0, date, tab: tab0 }: { meal: Meal; date?: string; 
   const [brandErr, setBrandErr] = useState(false);
   const [qa, setQa] = useState({ name: '', p: '' as number | '', c: '' as number | '', f: '' as number | '' });
   const byId = useMemo(() => Object.fromEntries(foods.map((f) => [f.id!, f])), [foods]);
-  const recent = useMemo(() => { const seen = new Set<number>(); const out: Food[] = []; for (const e of recentEntries) if (e.foodId && !seen.has(e.foodId) && byId[e.foodId]) { seen.add(e.foodId); out.push(byId[e.foodId]); } return out.slice(0, 40); }, [recentEntries, byId]);
-  const frequent = useMemo(() => { const c: Record<number, number> = {}; for (const e of recentEntries) if (e.foodId) c[e.foodId] = (c[e.foodId] ?? 0) + 1; return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([id]) => byId[+id]).filter(Boolean).slice(0, 40); }, [recentEntries, byId]);
+  // ordered by what I usually eat at this time of day (this meal first)
+  const recent = useMemo(() => rankByTimeOfDay(recentEntries, meal, 'recent').map((id) => byId[id]).filter(Boolean).slice(0, 40), [recentEntries, byId, meal]);
+  const frequent = useMemo(() => rankByTimeOfDay(recentEntries, meal, 'frequent').map((id) => byId[id]).filter(Boolean).slice(0, 40), [recentEntries, byId, meal]);
   const ql = q.toLowerCase().trim();
   const words = ql.split(/\s+/).filter(Boolean);
   const match = (f: Food) => words.every((w) => `${f.name} ${f.brand ?? ''} ${f.store ?? ''}`.toLowerCase().includes(w));
@@ -424,7 +445,7 @@ function AddFood({ meal: meal0, date, tab: tab0 }: { meal: Meal; date?: string; 
       {tab === 'search' && (
         <>
           <div className="row mb"><input className="input" placeholder="Search any food" value={q} onChange={(e) => setQ(e.target.value)} autoFocus /><button className="icon-btn" onClick={() => nav('/food/food/new')} aria-label="New food"><Icon name="plus" /></button></div>
-          <div className="small muted b mb">{q ? 'My foods + recent' : 'Recent'}</div>
+          <div className="small muted b mb">{q ? 'My foods + recent' : `Recent (usual for ${MEAL_LABEL[meal].toLowerCase()} first)`}</div>
           <div className="card list">{mine.map((f) => <Row key={f.id} f={f} onClick={() => setSel({ food: f })} />)}{!mine.length && <Empty>No match in your foods.</Empty>}</div>
           {ql.length >= 2 && <><div className="small muted b mb">Generic (USDA, works offline)</div>
             <div className="card list">{usda.map((u) => { const f = usdaToFood(u); return <Row key={u.id} f={f} label="generic" onClick={() => setSel({ food: f, usda: u })} />; })}{!usda.length && <Empty>No generic match.</Empty>}</div></>}
@@ -439,14 +460,14 @@ function AddFood({ meal: meal0, date, tab: tab0 }: { meal: Meal; date?: string; 
             const mac = m.items.reduce((a, it) => { const f = byId[it.foodId]; return f ? { kcal: a.kcal + f.macros.kcal * it.servings, p: a.p + f.macros.p * it.servings } : a; }, { kcal: 0, p: 0 });
             return <div key={m.id} className="li"><div className="grow"><div className="b">{m.name}</div><div className="small muted">{Math.round(mac.kcal)} cal | {Math.round(mac.p)} g protein</div></div>
               <button className="btn sm primary" onClick={async () => { for (const it of m.items) if (byId[it.foodId]) await logFood(d, meal, byId[it.foodId], it.servings); toast('Logged'); history.back(); }}>Log</button>
-              <button className="icon-btn plain" onClick={() => db.savedMeals.delete(m.id!)}><Icon name="trash" size={18} /></button></div>;
+              <button className="icon-btn plain" onClick={() => { if (confirm(`Delete the saved meal "${m.name}"?`)) db.savedMeals.delete(m.id!); }}><Icon name="trash" size={18} /></button></div>;
           })}
           {!savedMeals.length && <Empty>No saved meals yet.</Empty>}
           <SaveMealButton date={d} meal={meal} />
         </div>
       )}
       {tab === 'recipes' && <div className="card list">{recipes.map((r) => <button key={r.id} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', color: 'var(--text)' }} onClick={() => nav(`/food/recipe/${r.id}?meal=${meal}&date=${d}`)}><div className="grow"><div>{r.name}</div><div className="small muted">{r.servingSize}</div></div><Icon name="right" size={18} /></button>)}</div>}
-      {tab === 'quick' && <div className="card"><QuickAddForm meal={meal} qa={qa} setQa={setQa} onDone={async () => { const name = qa.name || (meal === 'dinner' ? "Mom's dinner" : 'Quick add'); await quickAdd(d, meal, name, +qa.p || 0, +qa.c || 0, +qa.f || 0); toast('Logged'); askRating({ key: `quick:${name.toLowerCase()}`, name, date: d }); history.back(); }} /></div>}
+      {tab === 'quick' && <div className="card"><QuickAddForm meal={meal} qa={qa} setQa={setQa} onDone={async () => { const name = qa.name || (meal === 'dinner' ? "Mom's dinner" : 'Quick add'); await act(`Logged ${name}`, () => quickAdd(d, meal, name, +qa.p || 0, +qa.c || 0, +qa.f || 0)); askRating({ key: `quick:${name.toLowerCase()}`, name, date: d }); history.back(); }} /></div>}
       <FoodDetailSheet food={sel?.food ?? null} usda={sel?.usda} meal={meal} date={d} dislikes={settings?.dislikes ?? []} onClose={() => setSel(null)} onLogged={() => { setSel(null); history.back(); }} />
     </div>
   );
@@ -466,7 +487,7 @@ export function FoodDetailSheet({ food, usda, meal, date, dislikes, onClose, onL
   const [mode, setMode] = useState<'serv' | 'g' | 'oz'>('serv');
   const [portion, setPortion] = useState(0);
   const key = food ? `${food.id ?? ''}${food.name}${food.barcode ?? ''}` : '';
-  useEffect(() => { setAmt(1); setMode('serv'); setPortion(0); }, [key]);
+  useEffect(() => { setAmt(1); setMode('serv'); setPortion(0); if (food?.id != null) db.diary.where('foodId').equals(food.id).toArray().then((xs) => setAmt(lastServings(xs, food.id))); }, [key]);
   if (!food) return null;
   const f = usda ? usdaToFood(usda, usda.portions[portion] ?? ['100 g', 100]) : food;
   const g = f.serving.grams ?? (UNIT_G[f.serving.unit] ? f.serving.qty * UNIT_G[f.serving.unit] : undefined);
@@ -492,7 +513,7 @@ export function FoodDetailSheet({ food, usda, meal, date, dislikes, onClose, onL
         {f.id && <button className="btn ghost" onClick={() => nav(`/food/food/${f.id}`)}><Icon name="edit" size={18} /></button>}
         <button className="btn primary grow" disabled={!servings} onClick={async () => {
           const id = f.id ?? (await db.foods.add({ ...f }));
-          await logFood(date, meal, { ...f, id }, servings); toast('Logged'); askRating({ key: `food:${id}`, name: f.name, date }); onLogged();
+          await act(`Logged ${f.name}`, () => logFood(date, meal, { ...f, id }, servings)); askRating({ key: `food:${id}`, name: f.name, date }); onLogged();
         }}>Log to {MEAL_LABEL[meal]}</button>
       </div>
     </Sheet>

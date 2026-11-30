@@ -4,7 +4,7 @@ import { db, getKV, setKV } from '../db';
 import type { Readiness, Session, Template, ExerciseLog } from '../types';
 import { Icon } from '../components/Icon';
 import { NumInput, Seg, Sheet, Stepper, SubHeader, Empty, Bar, LineChart } from '../components/ui';
-import { useToday, useCtx, usePlans, toast, beep, unlockAudio } from '../lib/hooks';
+import { useToday, useCtx, usePlans, toast, beep, unlockAudio, act } from '../lib/hooks';
 import { fmtLong, fmtShort, weekDates, dow, addDays, today as todayISO } from '../lib/dates';
 import { SPLIT_BASE, findExercise } from '../data/exercises';
 import { buildSplitSession, readinessAdvice, emptyExercise, prefillWeights, ensureCustomExercise, exerciseNames } from '../lib/lift';
@@ -78,7 +78,7 @@ export function StartScreen({ date }: { date?: string }) {
         <div className="col">
           <button className="btn primary block" onClick={() => start(false)}><Icon name="play" size={18} />Start {kind === 'split' ? 'workout' : 'school lift'}</button>
           <button className="btn block" onClick={() => start(true)}>Lighter version (1 set each, stop 2-3 reps short)</button>
-          {d === today && <button className="btn ghost block" onClick={async () => { toast(await restToday(ctx, d)); nav('/today'); }}><Icon name="moon" size={18} />Rest today instead</button>}
+          {d === today && <button className="btn ghost block" onClick={async () => { await act('Marked today as rest', () => restToday(ctx, d)); nav('/lift'); }}><Icon name="moon" size={18} />Rest today instead</button>}
         </div>
       )}
     </div>
@@ -165,7 +165,9 @@ export function CardioScreen({ date }: { date?: string }) {
   const extra = prog[slot] ?? 0;
   const planned = Math.min(CARDIO_CAP[slot], opt.minutes + extra);
   const [log, setLog] = useState({ machine: '', minutes: '' as number | '', settings: '', whoop: '' as number | '', machineKcal: '' as number | '', hr: '' as number | '', diff: 0 });
-  useEffect(() => { setLog((l) => ({ ...l, machine: opt.machine, minutes: planned, settings: opt.settings })); }, [opt.id, planned]);
+  // last time's settings for this workout pre-fill the log (never auto-saved)
+  const lastSame = useLiveQuery(async () => (await db.sessions.where('kind').equals('cardio').toArray()).filter((x) => x.status === 'done' && x.cardio?.option === opt.id).sort((a, b) => b.date.localeCompare(a.date))[0], [opt.id]);
+  useEffect(() => { setLog((l) => ({ ...l, machine: lastSame?.cardio?.machine || opt.machine, minutes: planned, settings: lastSame?.cardio?.settings || opt.settings })); }, [opt.id, planned, lastSame?.id]);
   if (!ctx || !p) return null;
   const weekMin = week.reduce((a, s) => a + (s.cardio?.minutes ?? 0), 0);
   const weekKcal = week.reduce((a, s) => a + (s.cardio?.whoopKcal ?? s.cardio?.machineKcal ?? 0), 0);
@@ -175,7 +177,7 @@ export function CardioScreen({ date }: { date?: string }) {
     await db.sessions.add(s);
     if (log.diff && log.diff <= 2) { await setKV('cardioProg', { ...prog, [slot]: Math.min(CARDIO_CAP[slot] - opt.minutes, extra + 3) }); toast('Felt easy - next week suggests +3 min or +1 level'); }
     else toast('Cardio saved');
-    nav('/today');
+    nav('/lift');
   };
   return (
     <div>
@@ -188,7 +190,8 @@ export function CardioScreen({ date }: { date?: string }) {
         <div className="row mt" style={{ gap: 6 }}><span className="chip">{planned} min</span><span className="chip">goal ~{opt.goalKcal} kcal</span>{extra > 0 && <span className="chip good">+{extra} min (progression)</span>}</div>
         {extra > 0 && <div className="tiny muted mt">Last one felt easy: try {planned} min, or keep the time and go +1 level. Cap: {CARDIO_CAP[slot]} min.</div>}
       </div>
-      <IntervalTimer phases={opt.phases} extraMin={extra} />
+      {lastSame && <div className="small muted mb">Pre-filled with what you did last time ({lastSame.date.slice(5)}).</div>}
+      <IntervalTimer phases={opt.phases} extraMin={extra} name={opt.name} />
       {slot === 'cardio2' && <div className="card small">Optional after: core block (hanging leg raises, cable crunches, ab wheel, 2-3 sets each).{latSets < 10 && ` Side delts are at ${latSets}/10 sets this week: add a 10-min lateral-raise finisher (3-4 sets).`}</div>}
       <div className="card col">
         <h3>Log it</h3>
@@ -203,8 +206,8 @@ export function CardioScreen({ date }: { date?: string }) {
         </div>
         <label className="field">Machine calories (optional; machine, tends to read high)<NumInput value={log.machineKcal} onChange={(v) => setLog({ ...log, machineKcal: v })} /></label>
         <div className="field">How hard was it?<Stepper value={log.diff} onChange={(v) => setLog({ ...log, diff: v })} labels={['Easy', 'Very hard']} /></div>
-        <div className="small">Time: {+log.minutes || 0}/{planned} min</div><Bar value={+log.minutes || 0} goal={planned} color="var(--carbs)" />
-        <div className="small">Calories: {+log.whoop || +log.machineKcal || 0}/{opt.goalKcal}</div><Bar value={+log.whoop || +log.machineKcal || 0} goal={opt.goalKcal} color="var(--carbs)" />
+        <div className="small">Time: {+log.minutes || 0}/{planned} min</div><Bar value={+log.minutes || 0} goal={planned} color="var(--type-cardio)" />
+        <div className="small">Calories: {+log.whoop || +log.machineKcal || 0}/{opt.goalKcal}</div><Bar value={+log.whoop || +log.machineKcal || 0} goal={opt.goalKcal} color="var(--type-cardio)" />
         <button className="btn primary block" onClick={save}>Save cardio</button>
         <div className="tiny muted">Calories are already built into your food targets. They are for information only and are never added back to your food goal.</div>
       </div>
@@ -213,7 +216,8 @@ export function CardioScreen({ date }: { date?: string }) {
   );
 }
 
-function IntervalTimer({ phases, extraMin }: { phases: Phase[]; extraMin: number }) {
+function IntervalTimer({ phases, extraMin, name }: { phases: Phase[]; extraMin: number; name: string }) {
+  const [full, setFull] = useState(false);
   const ps = useMemo(() => {
     if (!extraMin) return phases;
     const last = phases.length - 1;
@@ -234,21 +238,41 @@ function IntervalTimer({ phases, extraMin }: { phases: Phase[]; extraMin: number
       if (l === 0) {
         clearInterval(id);
         if (i < ps.length - 1) { beep(ps[i + 1].work ? 3 : 2, ps[i + 1].work ? 1040 : 700); setI(i + 1); setLeft(ps[i + 1].sec); }
-        else { beep(4); setRun(false); }
+        else { beep(4); setRun(false); setFull(false); }
       }
     }, 250);
     return () => clearInterval(id);
   }, [run, i]);
   const cur = ps[i];
   const total = ps.reduce((a, p) => a + p.sec, 0), elapsed = ps.slice(0, i).reduce((a, p) => a + p.sec, 0) + (cur.sec - left);
+  const mmss = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  if (full) return (
+    <div className="gym-rest" data-testid="cardio-full" style={{ justifyContent: 'space-between' }}>
+      <div className="row" style={{ width: '100%', maxWidth: 540 }}><div className="grow small muted b" style={{ textAlign: 'left' }}>{name} | {i + 1}/{ps.length}</div><button className="icon-btn" onClick={() => setFull(false)} aria-label="Exit full screen"><Icon name="x" /></button></div>
+      <div>
+        <div className="gym-giant" style={{ color: cur.work ? 'var(--accent)' : 'var(--text)' }}>{cur.label.replace(/ \d+\/\d+$/, '').toUpperCase()}</div>
+        <div className="gym-giant" style={{ fontSize: 34, marginTop: 8 }}>{cur.detail}</div>
+        <div className="big mt2">{mmss}</div>
+        {ps[i + 1] && <div className="mt2" style={{ fontSize: 20 }}>Next: <b>{ps[i + 1].label.replace(/ \d+\/\d+$/, '')}</b> - {ps[i + 1].detail}</div>}
+      </div>
+      <div style={{ width: '100%', maxWidth: 540 }}>
+        <div className="bar mb"><i style={{ width: `${(elapsed / total) * 100}%`, background: 'var(--type-cardio)' }} /></div>
+        <div className="row" style={{ gap: 10 }}>
+          <button className="btn grow" style={{ minHeight: 64 }} onClick={() => { if (i > 0) { setI(i - 1); setLeft(ps[i - 1].sec); } }} aria-label="Previous step"><Icon name="left" size={26} /></button>
+          <button className="btn primary grow" style={{ minHeight: 64, fontSize: 20 }} onClick={() => { unlockAudio(); setRun(!run); }}><Icon name={run ? 'pause' : 'play'} size={24} />{run ? 'Pause' : 'Go'}</button>
+          <button className="btn grow" style={{ minHeight: 64 }} onClick={() => { if (i < ps.length - 1) { setI(i + 1); setLeft(ps[i + 1].sec); } }} aria-label="Next step"><Icon name="right" size={26} /></button>
+        </div>
+      </div>
+    </div>
+  );
   return (
     <div className="card" style={{ borderColor: cur.work ? 'var(--accent)' : undefined }}>
       <div className="row between"><span className={`chip ${cur.work ? 'on' : ''}`}>{cur.work ? 'WORK' : 'EASY'}</span><span className="tiny muted">{i + 1}/{ps.length}</span></div>
       <div className="center mt"><div className="h" style={{ fontSize: 30, fontWeight: 700, color: cur.work ? 'var(--accent)' : 'var(--text)' }}>{cur.label.toUpperCase()}</div><div style={{ fontSize: 20, fontWeight: 600 }}>{cur.detail}</div><div className="timer" style={{ fontSize: 72 }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div>{ps[i + 1] && <div className="tiny muted mt">Next: {ps[i + 1].label} ({ps[i + 1].detail})</div>}</div>
-      <div className="bar mt"><i style={{ width: `${(elapsed / total) * 100}%`, background: 'var(--carbs)' }} /></div>
+      <div className="bar mt"><i style={{ width: `${(elapsed / total) * 100}%`, background: 'var(--type-cardio)' }} /></div>
       <div className="row mt">
         <button className="btn grow" onClick={() => { if (i > 0) { setI(i - 1); setLeft(ps[i - 1].sec); } }}><Icon name="left" size={18} /></button>
-        <button className="btn primary grow" onClick={() => { unlockAudio(); setRun(!run); }}><Icon name={run ? 'pause' : 'play'} size={18} />{run ? 'Pause' : 'Start'}</button>
+        <button className="btn primary grow" onClick={() => { unlockAudio(); setRun(!run); if (!run) setFull(true); }}><Icon name={run ? 'pause' : 'play'} size={18} />{run ? 'Pause' : 'Start'}</button>
         <button className="btn grow" onClick={() => { if (i < ps.length - 1) { setI(i + 1); setLeft(ps[i + 1].sec); } }}><Icon name="right" size={18} /></button>
       </div>
     </div>
@@ -294,7 +318,7 @@ export function MaxesScreen() {
           <label className="field">Tested 1RM (lb)<NumInput value={val} onChange={setVal} /></label>
           <label className="field">Goal (lb)<NumInput value={goal} onChange={setGoal} /></label>
           <button className="btn primary" onClick={async () => { const m = await db.maxes.get(edit!); if (m) { if (val !== '' && val !== m.current) await db.maxHistory.add({ exId: m.exId, value: +val, date: today, source: 'tested' }); await db.maxes.put({ ...m, current: val === '' ? m.current : +val, date: val !== m.current ? today : m.date, goal: goal === '' ? undefined : +goal }); } setEdit(null); }}>Save</button>
-          <button className="btn ghost danger" onClick={async () => { await db.maxes.delete(edit!); setEdit(null); }}>Stop tracking</button>
+          <button className="btn ghost danger" onClick={async () => { if (!confirm('Stop tracking this max? Its history is kept.')) return; await db.maxes.delete(edit!); setEdit(null); }}>Stop tracking</button>
         </div>
       </Sheet>
       <Sheet open={addOpen} onClose={() => setAddOpen(false)} title="Track a max">
@@ -375,7 +399,7 @@ export function TemplatesScreen() {
       {templates.map((t) => (
         <div key={t.id} className="card">
           <div className="row between"><div><div className="b">{t.name}</div><div className="tiny muted">{t.kind === 'school' ? 'School program' : 'Outside / custom'} | {t.exercises.length} exercises</div></div>
-            <div className="row" style={{ gap: 4 }}><button className="icon-btn plain" onClick={() => setEdit(structuredClone(t))}><Icon name="edit" size={18} /></button><button className="icon-btn plain" onClick={() => db.templates.delete(t.id!)}><Icon name="trash" size={18} /></button></div></div>
+            <div className="row" style={{ gap: 4 }}><button className="icon-btn plain" onClick={() => setEdit(structuredClone(t))}><Icon name="edit" size={18} /></button><button className="icon-btn plain" onClick={() => { if (confirm(`Delete the template "${t.name}"?`)) db.templates.delete(t.id!); }}><Icon name="trash" size={18} /></button></div></div>
           <div className="small muted mt">{t.exercises.map((e) => `${e.name} ${e.reps}`).join(' | ')}</div>
         </div>
       ))}

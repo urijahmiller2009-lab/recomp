@@ -8,7 +8,7 @@ export function Ring({ value, goal, color, size = 92, stroke = 9, label, sub }: 
   return (
     <div className="ring-wrap" style={{ width: size, height: size }}>
       <svg width={size} height={size}>
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="#232933" strokeWidth={stroke} fill="none" />
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--track)" strokeWidth={stroke} fill="none" />
         <circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - pct)} transform={`rotate(-90 ${size / 2} ${size / 2})`} style={{ transition: 'stroke-dashoffset .4s', opacity: over ? 0.75 : 1 }} />
       </svg>
@@ -31,7 +31,9 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = prev; };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    addEventListener('keydown', key);
+    return () => { document.body.style.overflow = prev; removeEventListener('keydown', key); };
   }, [open]);
   if (!open) return null;
   return (
@@ -102,9 +104,9 @@ export function LineChart({ data, height = 150, color = 'var(--accent)', band, u
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: 'block' }}>
       {band && <rect x={pl} width={W - pl - pr} y={Y(band[1])} height={Math.max(0, Y(band[0]) - Y(band[1]))} fill="rgba(127,210,155,0.10)" />}
-      {ticks.map((t, i) => <g key={i}><line x1={pl} x2={W - pr} y1={Y(t)} y2={Y(t)} stroke="#222832" /><text x={pl - 4} y={Y(t) + 4} fontSize="10" fill="#9AA3AE" textAnchor="end">{f(t)}</text></g>)}
-      <text x={pl} y={H - 4} fontSize="10" fill="#9AA3AE">{xs[0]?.slice(5)}</text>
-      <text x={W - pr} y={H - 4} fontSize="10" fill="#9AA3AE" textAnchor="end">{xs[xs.length - 1]?.slice(5)}</text>
+      {ticks.map((t, i) => <g key={i}><line x1={pl} x2={W - pr} y1={Y(t)} y2={Y(t)} stroke="var(--border)" /><text x={pl - 4} y={Y(t) + 4} fontSize="10" fill="var(--muted)" textAnchor="end">{f(t)}</text></g>)}
+      <text x={pl} y={H - 4} fontSize="10" fill="var(--muted)">{xs[0]?.slice(5)}</text>
+      <text x={W - pr} y={H - 4} fontSize="10" fill="var(--muted)" textAnchor="end">{xs[xs.length - 1]?.slice(5)}</text>
       {series2 && <path d={path(series2.data)} stroke={series2.color} strokeWidth="1.5" fill="none" opacity="0.6" />}
       <path d={path(data)} stroke={color} strokeWidth="2.2" fill="none" strokeLinejoin="round" />
       {data.map((d) => <circle key={d.x} cx={X(d.x)} cy={Y(d.y)} r="2.6" fill={color} />)}

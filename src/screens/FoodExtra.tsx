@@ -7,7 +7,7 @@ import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { NumInput, Seg, SubHeader } from '../components/ui';
 import { askRating } from '../components/RateMeal';
-import { useToday, toast, useOnline } from '../lib/hooks';
+import { useToday, toast, useOnline, act } from '../lib/hooks';
 import { scaleMacros, kcalFrom } from '../lib/macros';
 import { logFood, fmtServ } from '../lib/food';
 import { lookupBarcode } from '../lib/fooddb';
@@ -68,7 +68,7 @@ export function FoodEditor({ id, barcode }: { id?: number; barcode?: string }) {
         <label className="field">Allergens<input className="input" value={f.allergens ?? ''} onChange={(e) => setF({ ...f, allergens: e.target.value })} /></label>
         <label className="field">Ingredient tags (comma separated)<input className="input" value={f.tags.join(', ')} onChange={(e) => setF({ ...f, tags: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></label>
         <button className="btn primary" disabled={!f.name} onClick={async () => { const nid = await db.foods.put(f); toast('Saved'); if (!id) nav(`/food/add?meal=snack`, true); else history.back(); void nid; }}>Save food</button>
-        {id && <button className="btn ghost danger" onClick={async () => { await db.foods.delete(id); history.back(); }}>Delete food</button>}
+        {id && <button className="btn ghost danger" onClick={async () => { history.back(); await act('Food deleted', () => db.foods.delete(id)); }}>Delete food</button>}
       </div>
     </div>
   );

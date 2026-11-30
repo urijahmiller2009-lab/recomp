@@ -172,6 +172,8 @@ export interface Settings {
   lastOpenDate?: ISODate;
   onboarded?: boolean;
   keepReceiptPhotos?: boolean;
+  mealTimes?: { lunch: string; snack: string; dinner: string };
+  soundOn?: boolean;
 }
 
 export interface WaterLog { date: ISODate; oz: number }
@@ -204,7 +206,7 @@ export interface ReceiptPhoto { id?: number; date: ISODate; restaurant: string; 
 export interface WaterEntry { id?: number; date: ISODate; oz: number; ts: number }
 export interface SuppItem { id: string; name: string; kind: 'med' | 'supp'; when: 'daily' | 'needProtein' | 'practiceCardio' | 'optional'; note?: string; dose?: string; on: boolean }
 export interface SuppLog { key: string; date: ISODate; itemId: string; takenAt: number }
-export interface DayCheck { date: ISODate; restDone?: boolean; practiceDone?: boolean; sick?: boolean }
+export interface DayCheck { date: ISODate; restDone?: boolean; practiceDone?: boolean; sick?: boolean; sleepHours?: number; whoopSleep?: number }
 export interface GroceryItem { id?: number; weekStart: ISODate; name: string; amount?: string; store?: string; section?: string; foodKey?: string; servings?: number }
 export interface RecipePlan { weekStart: ISODate; days: Record<ISODate, { recipeId: string; servings: number; meal: Meal }[]> }
 export interface UsdaFood { id?: number; name: string; cat: string; kcal: number; p: number; c: number; f: number; fiber: number; sugar: number; sodium: number; portions: [string, number][]; n: string }

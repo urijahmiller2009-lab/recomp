@@ -5,7 +5,7 @@ import type { Route } from '../lib/router';
 import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { Seg, Empty } from '../components/ui';
-import { useToday, useOnline, toast } from '../lib/hooks';
+import { useToday, useOnline, toast , act } from '../lib/hooks';
 import { buildContext, modeAPrompt, parseCoach, callClaude, systemPrompt, coachPhotos, blobToB64, type CoachJSON } from '../lib/coach';
 import { allRecipes, logRecipe } from '../lib/recipes';
 import { TopBar, SubTabs } from '../components/nav';
@@ -124,7 +124,7 @@ function ModeB({ today }: { today: string }) {
         <input className="input" placeholder="Message the coach" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && send(text)} />
         <button className="icon-btn" style={{ color: 'var(--accent)' }} disabled={busy || !text} onClick={() => send(text)}><Icon name="send" /></button>
       </div>
-      {msgs.length > 0 && <button className="btn sm ghost mt" onClick={() => db.coach.clear()}>Clear chat</button>}
+      {msgs.length > 0 && <button className="btn sm ghost mt" onClick={() => act('Chat cleared', () => db.coach.clear())}>Clear chat</button>}
     </>
   );
 }
@@ -139,7 +139,7 @@ function CoachResult({ data, removed, date }: { data: CoachJSON; removed?: strin
           <div className="grow"><div className="small muted">{m.meal}</div><button style={{ background: 'none', border: 0, padding: 0, color: 'var(--text)', textAlign: 'left' }} onClick={() => nav(`/food/recipe/${m.recipe_id}?meal=${m.meal}&date=${date}&servings=${m.servings}`)}><div className="b">{m.name}</div></button>{m.reason && <div className="small muted">{m.reason}</div>}<div className="small muted">{m.servings} serving{m.servings === 1 ? '' : 's'}</div></div>
           <div className="col" style={{ gap: 6 }}>
             <button className="btn sm" onClick={() => nav(`/food/recipe/${m.recipe_id}?meal=${m.meal}&date=${date}&servings=${m.servings}`)}>View recipe</button>
-            <button className="btn sm primary" onClick={async () => { const r = (await allRecipes()).find((x) => x.id === m.recipe_id); if (r) { await logRecipe(date, m.meal as Meal, r, m.servings); toast('Logged'); } }}>Log it</button>
+            <button className="btn sm primary" onClick={async () => { const r = (await allRecipes()).find((x) => x.id === m.recipe_id); if (r) await act(`Logged ${r.name}`, () => logRecipe(date, m.meal as Meal, r, m.servings)); }}>Log it</button>
           </div>
         </div>
       ))}
