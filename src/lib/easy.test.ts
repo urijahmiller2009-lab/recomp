@@ -90,7 +90,9 @@ describe('undo stack', () => {
     await db.dayChecks.put({ date: '2026-11-30', restDone: false });
     await undoable('combo', async () => { await db.dayChecks.put({ date: '2026-11-30', restDone: true, sleepHours: 8 }); await db.waterLog.add({ date: '2026-11-30', oz: 8, ts: 2 }); });
     await undoLast();
-    expect(await db.dayChecks.get('2026-11-30')).toEqual({ date: '2026-11-30', restDone: false });
+    const back = await db.dayChecks.get('2026-11-30');
+    expect({ date: back?.date, restDone: back?.restDone, sleepHours: back?.sleepHours }).toEqual({ date: '2026-11-30', restDone: false, sleepHours: undefined });
+    expect((back as any).dirty).toBe(1); // the undo itself is a change that will sync
     expect(await db.waterLog.count()).toBe(0);
   });
   it('writes outside undoable are not recorded', async () => {

@@ -5,12 +5,17 @@ const TABLES = ['settings', 'kv', 'events', 'overrides', 'sessions', 'resolution
 
 async function b64(blob: Blob) { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); return btoa(s); }
 
-export async function exportData(includePhotos: boolean) {
+/** The whole backup as JSON (also used for the automatic backup before the first upload). */
+export async function buildBackup(includePhotos: boolean): Promise<string> {
   const out: Record<string, any> = { app: 'recomp', version: 1, exported: new Date().toISOString() };
   for (const t of TABLES) out[t] = await (db as any)[t].toArray();
   out.settings = out.settings.map((s: any) => ({ ...s, apiKey: undefined }));
   if (includePhotos) out.photos = await Promise.all((await db.photos.toArray()).map(async (p) => ({ ...p, blob: undefined, type: p.blob.type, data: await b64(p.blob) })));
-  const json = JSON.stringify(out);
+  return JSON.stringify(out);
+}
+
+export async function exportData(includePhotos: boolean) {
+  const json = await buildBackup(includePhotos);
   const name = `recomp-backup-${today()}.json`;
   const file = new File([json], name, { type: 'application/json' });
   const s = await db.settings.get('main');

@@ -70,9 +70,9 @@ log('recipe page:', (await page.locator('h2').first().innerText()), '|', (await 
 await shot('recipe');
 await page.click('button:has-text("Log a serving")'); await page.locator('.sheet select').selectOption('lunch'); await page.click('.sheet button:has-text("Log to Lunch")'); await page.waitForTimeout(400); await skipSheets();
 await go('/food');
-await page.locator('#water button:has-text("+16")').click(); await page.locator('#water button:has-text("+24")').click(); await page.waitForTimeout(300);
-log('water:', (await page.locator('#water').innerText()).split('\n').slice(1, 4).join(' | '));
-const supp = page.locator('.card:has-text("Supplements & Meds")'); await supp.locator('.li').first().click(); await page.waitForTimeout(300);
+await page.locator('#water:visible button:has-text("+16")').click(); await page.locator('#water:visible button:has-text("+24")').click(); await page.waitForTimeout(300);
+log('water:', (await page.locator('#water:visible').innerText()).split('\n').slice(1, 4).join(' | '));
+const supp = page.locator('.card:visible:has-text("Supplements & Meds")'); await supp.locator('.li').first().click(); await page.waitForTimeout(300);
 log('supp:', (await supp.locator('.li').first().innerText()).replace(/\n/g, ' '));
 await page.locator('#meal-dinner button:has-text("Quick add")').click(); await page.locator('.sheet .chip:has-text("Typical")').click(); await page.click('.sheet button:has-text("Log")'); await page.waitForTimeout(300); await skipSheets();
 await shot('meals-logged');

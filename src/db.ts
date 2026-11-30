@@ -1,5 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { installUndo } from './lib/undo';
+import { installTracking, SYNCED, STORED } from './lib/sync/track';
+import { uuid } from './lib/sync/ids';
 import type {
   Settings, KV, CalEvent, DayOverride, Session, SlotResolution, Target, MaxRecord, TrackedMax, PR, Template,
   Food, DiaryEntry, MealRating, SavedMeal, WeekPlan, SwapLog, PantryItem, GroceryCheck, WeighIn, Measurement,
@@ -45,9 +47,11 @@ export class RecompDB extends Dexie {
   recipePlans!: Table<RecipePlan, string>;
   usda!: Table<UsdaFood, number>;
   receipts!: Table<ReceiptPhoto, number>;
+  tombstones!: Table<{ id?: number; table: string; row: any; at: number }, number>;
+  backups!: Table<{ id?: number; at: number; reason: string; json: string }, number>;
 
-  constructor() {
-    super('recomp');
+  constructor(name = 'recomp') {
+    super(name);
     this.version(1).stores({
       settings: 'id', kv: 'key', events: '++id, start, end', overrides: 'date',
       sessions: '++id, date, kind, splitDay', resolutions: '++id, date', targets: 'exId',
@@ -76,11 +80,27 @@ export class RecompDB extends Dexie {
       const st = await tx.table('settings').get('main');
       if (st && st.keepReceiptPhotos === undefined) await tx.table('settings').put({ ...st, keepReceiptPhotos: false });
     });
+    // v4: sync. Stored tables get a uid index; every synced row gets mAt (edit time) and dirty=1 so the
+    // first sign-in uploads it. Tombstones record deletes; backups keep the automatic pre-upload backup.
+    this.version(4).stores({
+      foods: '++id, name, key, barcode, uid', diary: '++id, date, [date+meal], foodId, uid', sessions: '++id, date, kind, splitDay, uid',
+      ratings: '++id, key, date, uid', savedMeals: '++id, uid', groceryItems: '++id, weekStart, uid', waterLog: '++id, date, uid',
+      events: '++id, start, end, uid', resolutions: '++id, date, uid', prs: '++id, exId, date, uid', templates: '++id, kind, uid',
+      macroChanges: '++id, date, uid', photos: '++id, date, uid', coach: '++id, ts, uid',
+      tombstones: '++id', backups: '++id',
+    }).upgrade(async (tx) => {
+      const now = Date.now();
+      for (const name of SYNCED) {
+        const stored = (STORED as readonly string[]).includes(name);
+        await tx.table(name).toCollection().modify((r: any) => { if (stored && !r.uid) r.uid = uuid(); if (!r.mAt) r.mAt = now; r.dirty = 1; });
+      }
+    });
   }
 }
 
 export const db = new RecompDB();
 installUndo(db);
+installTracking(db);
 
 export const DEFAULT_SETTINGS: Settings = {
   id: 'main',

@@ -20,6 +20,7 @@ import { usualSlots, logUsual } from '../lib/usual';
 import { isDisliked } from '../data/foods';
 import { StreakCard } from './Streak';
 import { FiveChecks } from './Today5';
+import { SignInBanner } from './Account';
 import { MealCard, PrimaryButton } from '../components/kit';
 import { mealForTime, mealTimes, lastServings, rankByTimeOfDay, waterOrder } from '../lib/defaults';
 import { getKV as _getKV, setKV } from '../db';
@@ -104,6 +105,10 @@ function Meals({ date }: { date?: string }) {
       {plan.banners.map((b, i) => <div key={i} className="card accent small">{b}{b.startsWith('Sushi') && <button className="btn sm primary mt block" onClick={() => nav('/food/sushi')}>Open Sushi Mode</button>}</div>)}
       {engine?.guard.active && <div className="card warn small"><b>Eat more - you're cutting too fast.</b> Calories are raised by {ctx.settings.guardrailBoost} until the trend is back in range.</div>}
 
+      <SignInBanner />
+      <div className="meals-wide">
+      <div>
+      <div className="only-narrow">
       {d === today && <FiveChecks />}
       {/* Rings */}
       <div className="card">
@@ -126,6 +131,7 @@ function Meals({ date }: { date?: string }) {
       </div>
 
       {d === today && <StreakCard />}
+      </div>
       {d === today && <AppetiteHelper date={d} eaten={eaten} t={t} isLift={plan.isLift || plan.practice} onSuggest={() => setSuggestFor('snack')} />}
 
       {MEALS.map((m) => {
@@ -161,8 +167,38 @@ function Meals({ date }: { date?: string }) {
         );
       })}
 
+      <div className="only-narrow">
       <WaterCard date={d} entries={water} goal={waterGoal} practice={plan.practice} />
       <SuppCard date={d} practiceOrCardio={plan.practice || !!plan.cardio} proteinShort={t.p - eaten.p} />
+      </div>
+      </div>
+      <aside className="only-wide">
+      {d === today && <FiveChecks />}
+      {/* Rings */}
+      <div className="card">
+        <div className="ring-row">
+          <button style={{ background: 'none', border: 0, padding: 0 }} onClick={() => jump('meal-breakfast')} aria-label="Protein">
+            <Ring value={eaten.p} goal={t.p} color="var(--protein)" size={136} stroke={13} label={<><div className="big-key" style={{ fontSize: 34 }}>{Math.round(eaten.p)}</div><div className="small muted">of {t.p} g protein</div></>} />
+          </button>
+          <div className="col grow" style={{ gap: 10, paddingLeft: 8 }}>
+            <MacroBar label="Calories" v={eaten.kcal} g={t.kcal} unit="" color="var(--text)" onClick={() => jump('meal-breakfast')} />
+            <MacroBar label="Carbs" v={eaten.c} g={t.c} color="var(--carbs)" onClick={() => jump('meal-breakfast')} />
+            <MacroBar label="Fat" v={eaten.f} g={t.f} color="var(--fat)" onClick={() => jump('meal-breakfast')} />
+          </div>
+        </div>
+        <button className="row mt" style={{ background: 'none', border: 0, width: '100%', padding: 0, color: 'var(--text)' }} onClick={() => jump('water')}>
+          <Ring value={oz} goal={waterGoal} color="var(--water)" size={52} stroke={6} label={<Icon name="water" size={18} />} />
+          <div className="grow" style={{ textAlign: 'left' }}><div className="b">Water {oz} / {waterGoal} oz</div><div className="small muted">{Math.max(0, waterGoal - oz)} oz left</div></div>
+          <span className="small muted">{Math.max(0, Math.round(t.p - eaten.p))} g protein to go</span>
+        </button>
+        {!entries.length && <div className="small muted mt">Not logged yet.</div>}
+      </div>
+
+      {d === today && <StreakCard />}
+      <WaterCard date={d} entries={water} goal={waterGoal} practice={plan.practice} />
+      <SuppCard date={d} practiceOrCardio={plan.practice || !!plan.cardio} proteinShort={t.p - eaten.p} />
+      </aside>
+      </div>
 
       <EntrySheet entry={edit} onClose={() => setEdit(null)} />
       <CopySheet meal={copyOpen} date={d} onClose={() => setCopyOpen(null)} />
@@ -391,6 +427,7 @@ function AddFood({ meal: meal0, date, tab: tab0 }: { meal: Meal; date?: string; 
   const d = date ?? today;
   const online = useOnline();
   const [meal, setMeal] = useState<Meal>(meal0);
+  const hasCam = useHasCamera();
   const [tab, setTab] = useState<AddTab>((tab0 as AddTab) ?? 'search');
   const [q, setQ] = useState('');
   const foods = useLiveQuery(() => db.foods.toArray(), []) ?? [];
@@ -434,7 +471,7 @@ function AddFood({ meal: meal0, date, tab: tab0 }: { meal: Meal; date?: string; 
   );
   return (
     <div>
-      <SubHeader title={`Add to ${MEAL_LABEL[meal]}`} right={<div className="row" style={{ gap: 6 }}><button className="icon-btn" onClick={() => nav(`/food/receipt?meal=${meal}&date=${d}`)} aria-label="Scan receipt"><Icon name="receipt" /></button><button className="icon-btn" onClick={() => nav(`/food/scan?meal=${meal}&date=${d}`)} aria-label="Scan barcode"><Icon name="scan" /></button></div>} />
+      <SubHeader title={`Add to ${MEAL_LABEL[meal]}`} right={<div className="row" style={{ gap: 6 }}><button className="icon-btn" onClick={() => nav(`/food/receipt?meal=${meal}&date=${d}`)} aria-label="Scan receipt"><Icon name="receipt" /></button>{hasCam && <button className="icon-btn" onClick={() => nav(`/food/scan?meal=${meal}&date=${d}`)} aria-label="Scan barcode"><Icon name="scan" /></button>}</div>} />
       <div className="row mb" style={{ gap: 6 }}>
         <select className="input" value={meal} onChange={(e) => setMeal(e.target.value as Meal)} style={{ flex: 1 }}>{MEALS.map((m) => <option key={m} value={m}>{MEAL_LABEL[m]}</option>)}</select>
         <span className="small muted">{fmtShort(d)}</span>

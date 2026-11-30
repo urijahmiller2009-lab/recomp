@@ -19,6 +19,7 @@ import { EventsScreen } from './LiftEvents';
 import { Workout } from './Workout';
 import { GymScreen } from './GymMode';
 import { FiveChecks } from './Today5';
+import { SignInBanner } from './Account';
 import { PrimaryButton } from '../components/kit';
 import { StreakCard } from './Streak';
 import type { Session } from '../types';
@@ -98,6 +99,7 @@ function DayView({ ctx, date }: { ctx: Ctx; date: string }) {
   return (
     <div {...swipe}>
       <DateNav date={date} today={today} onChange={(x) => go('day', x === today ? undefined : x)} />
+      <SignInBanner />
       {date === today && <FiveChecks />}
       {date === today && <StreakCard />}
       {missed.map((m) => (

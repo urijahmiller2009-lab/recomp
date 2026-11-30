@@ -57,6 +57,8 @@ const P: Record<string, string> = {
   printer: 'M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z',
   message: 'M4 5h16v11H8l-4 4zM8 10h.01M12 10h.01M16 10h.01',
   receipt: 'M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21zM9 8h6M9 12h6M9 16h3',
+  cloud: 'M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z',
+  cloudOff: 'M7 18a4 4 0 0 1-.6-8 6 6 0 0 1 2.2-3.3M12 5a6 6 0 0 1 6 4 4.5 4.5 0 0 1 2.5 7.6M17.5 18H7M3 3l18 18',
   flame: 'M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 2 3 4 0-3 0-5 0-7z',
 };
 export function Icon({ name, size = 22, stroke = 1.8, className }: { name: keyof typeof P | string; size?: number; stroke?: number; className?: string }) {

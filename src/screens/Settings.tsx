@@ -14,6 +14,7 @@ import { EXERCISES, EX_BY_ID } from '../data/exercises';
 import { defaultStep } from '../lib/progression';
 import { exportData, importData } from '../lib/backup';
 import { SubTabs } from '../components/nav';
+import { AccountSettings } from './Account';
 import { suppItems, suppWarning } from '../lib/daydata';
 import type { SuppItem } from '../types';
 
@@ -22,7 +23,7 @@ export function SettingsScreen({ route }: { route: Route }) {
   const s = useLiveQuery(() => db.settings.get('main'), []);
   if (!s) return null;
   const put = (patch: Partial<Settings>) => db.settings.put({ ...s, ...patch });
-  const TABS = [['targets', 'Targets'], ['schedule', 'Schedule'], ['lifting', 'Lifting'], ['food', 'Food'], ['meds', 'Meds & supplements'], ['coach', 'Coach'], ['data', 'Backup']].map(([id, label]) => ({ id, label, path: `/settings/${id}` }));
+  const TABS = [['account', 'Account'], ['targets', 'Targets'], ['schedule', 'Schedule'], ['lifting', 'Lifting'], ['food', 'Food'], ['meds', 'Meds & supplements'], ['coach', 'Coach'], ['data', 'Backup']].map(([id, label]) => ({ id, label, path: `/settings/${id}` }));
   const cur = sec ?? 'targets';
   let body;
   switch (cur) {
@@ -32,6 +33,7 @@ export function SettingsScreen({ route }: { route: Route }) {
     case 'meds': body = <MedsSettings />; break;
     case 'coach': body = <CoachSettings s={s} put={put} />; break;
     case 'data': body = <DataSettings s={s} />; break;
+    case 'account': body = <AccountSettings s={s} put={put} />; break;
     default: body = <Targets s={s} put={put} />;
   }
   return (
@@ -39,7 +41,7 @@ export function SettingsScreen({ route }: { route: Route }) {
       <div className="topbar"><div className="row"><button className="icon-btn plain" onClick={() => history.length > 1 ? history.back() : nav('/food')} aria-label="Back"><Icon name="left" /></button><h1>Settings</h1></div></div>
       <SubTabs tabs={TABS} active={cur} />
       {body}
-      <p className="small muted center mt2">Recomp v{__APP_VERSION__} | all data stays on this phone</p>
+      <p className="small muted center mt2">Recomp v{__APP_VERSION__} | works offline; syncs when you're signed in</p>
     </div>
   );
 }

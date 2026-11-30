@@ -2,11 +2,12 @@
 // of each database write it makes (via Dexie hooks). Undo replays those inverses newest-first, so derived
 // things (rings, streaks, 5 checkmarks) go back exactly as they were.
 import type { Dexie, Table } from 'dexie';
+import { isRemote } from './sync/track';
 
 type Op = { table: string; kind: 'delete'; key: any } | { table: string; kind: 'put'; obj: any };
 export interface UndoEntry { id: number; label: string; ops: Op[]; at: number }
 
-const SKIP = new Set(['usda']); // bulk reference data, never undone
+const SKIP = new Set(['usda', 'tombstones', 'backups']); // bulk reference data, never undone
 let recording: Op[] | null = null;
 let replaying = false;
 const stack: UndoEntry[] = [];
@@ -22,14 +23,14 @@ export function installUndo(db: Dexie) {
   for (const t of db.tables as Table<any, any>[]) {
     if (SKIP.has(t.name)) continue;
     const name = t.name;
-    t.hook('creating', function (this: any, pk: any) {
-      if (!recording || replaying) return;
+    t.hook('creating', function (this: any, pk: any, _obj: any, tx: any) {
+      if (!recording || replaying || isRemote(tx)) return;
       const rec = recording;
       if (pk !== undefined) rec.push({ table: name, kind: 'delete', key: pk });
       else this.onsuccess = (key: any) => rec.push({ table: name, kind: 'delete', key });
     });
-    t.hook('updating', function (_mods: any, _pk: any, obj: any) { if (recording && !replaying) recording.push({ table: name, kind: 'put', obj: clone(obj) }); });
-    t.hook('deleting', function (_pk: any, obj: any) { if (recording && !replaying) recording.push({ table: name, kind: 'put', obj: clone(obj) }); });
+    t.hook('updating', function (_mods: any, _pk: any, obj: any, tx: any) { if (recording && !replaying && !isRemote(tx)) recording.push({ table: name, kind: 'put', obj: clone(obj) }); });
+    t.hook('deleting', function (_pk: any, obj: any, tx: any) { if (recording && !replaying && !isRemote(tx)) recording.push({ table: name, kind: 'put', obj: clone(obj) }); });
   }
 }
 

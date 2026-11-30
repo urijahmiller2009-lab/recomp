@@ -174,6 +174,7 @@ export interface Settings {
   keepReceiptPhotos?: boolean;
   mealTimes?: { lunch: string; snack: string; dinner: string };
   soundOn?: boolean;
+  syncPhotos?: boolean;
 }
 
 export interface WaterLog { date: ISODate; oz: number }

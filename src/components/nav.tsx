@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { SyncBadge } from '../screens/Account';
 import { nav } from '../lib/router';
 import { addDays, fmtLong } from '../lib/dates';
 
@@ -11,7 +12,7 @@ export function TopBar({ title, sub, right }: { title: ReactNode; sub?: ReactNod
   return (
     <div className="topbar">
       <div style={{ minWidth: 0 }}>{sub && <div className="small muted">{sub}</div>}<h1 className="ellip">{title}</h1></div>
-      <div className="row" style={{ gap: 6 }}>{right}<GearButton /></div>
+      <div className="row" style={{ gap: 6 }}>{right}<SyncBadge /><GearButton /></div>
     </div>
   );
 }

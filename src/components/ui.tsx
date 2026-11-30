@@ -31,7 +31,16 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   useEffect(() => {
     if (!open) return;
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      // Enter saves: press the sheet's main button (not inside a textarea, not when a button has focus)
+      if (e.key === 'Enter' && !e.shiftKey) {
+        const el = e.target as HTMLElement;
+        if (el.tagName === 'TEXTAREA' || (el.tagName === 'BUTTON' && el.closest('.sheet')) || el.closest('form')) return;
+        const btn = [...document.querySelectorAll<HTMLButtonElement>('.sheet .btn.primary')].pop();
+        if (btn && !btn.disabled) { e.preventDefault(); btn.click(); }
+      }
+    };
     addEventListener('keydown', key);
     return () => { document.body.style.overflow = prev; removeEventListener('keydown', key); };
   }, [open]);

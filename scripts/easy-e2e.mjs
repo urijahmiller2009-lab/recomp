@@ -37,7 +37,7 @@ await page.waitForTimeout(400);
 check('sleep logs with undo toast', /Sleep logged: 8 h/.test(await toastText()) && /Undo/.test(await toastText()));
 
 // ---------- 5 checkmarks ----------
-const five = async () => page.locator('[data-testid=five-checks] .five button').evaluateAll((bs) => bs.map((b) => `${b.innerText.trim()}:${b.classList.contains('done') ? 'Y' : 'n'}`));
+const five = async () => page.locator('[data-testid=five-checks]:visible .five button').evaluateAll((bs) => bs.map((b) => `${b.innerText.trim()}:${b.classList.contains('done') ? 'Y' : 'n'}`));
 check('5 circles with labels, sleep checked', (await five()).join(' ') === 'Workout:n Protein:n Water:n Food:n Sleep:Y', (await five()).join(' '));
 check('main button "Add food" docked at the bottom', await page.locator('.primary-dock button:has-text("Add food")').count() === 1);
 await page.click('[data-testid=add-food]');
@@ -155,7 +155,10 @@ await shot('6-cardio');
 await page.setViewportSize({ width: 1280, height: 900 });
 await go('/food');
 const colW = await page.locator('main.app').evaluate((el) => el.getBoundingClientRect().width);
-check('centered column on a laptop', colW <= 560, `${colW}px`);
+check('laptop: Meals in two columns, centered', colW <= 1000 && await page.locator('.meals-wide > aside').isVisible(), `${colW}px`);
+await go('/goal');
+const goalW = await page.locator('main.app').evaluate((el) => el.getBoundingClientRect().width);
+check('laptop: other screens in a ~540 px column', goalW <= 560, `${goalW}px`);
 
 log('errors:', errors.length ? errors : 'none');
 log(failures ? `${failures} FAILED` : 'ALL PASSED');
