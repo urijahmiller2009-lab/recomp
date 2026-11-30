@@ -1,20 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import type { Route } from '../lib/router';
 import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
-import { Bar, Seg, Sheet, SubHeader, Empty } from '../components/ui';
+import { Bar, Seg, Empty } from '../components/ui';
+import { TopBar, DateNav, useSwipe, Collapsible } from '../components/nav';
 import { useToday, useCtx, usePlans, toast } from '../lib/hooks';
 import { weekDates, monthGrid, fmtShort, fmtLong, DOW_SHORT, MONTHS_LONG, fromISO, addDays, weekStart, dow } from '../lib/dates';
-import { type DayPlan, isCardioSlot } from '../lib/schedule';
-import { MUSCLE_TARGETS, VTAPER_KEYS, SPLIT_BASE } from '../data/exercises';
-import { EVENT_LABEL } from '../data/schedule';
+import { findMissedSplits, type DayPlan, type Ctx } from '../lib/schedule';
+import { MUSCLE_TARGETS, VTAPER_KEYS, SPLIT_BASE, SPLIT_PLANS, estMinutes } from '../data/exercises';
 import { weeklyMuscleSets } from '../lib/analysis';
+import { buildDraft, defaultSchoolTemplate } from '../lib/lift';
+import { restToday, undoRest, resolveMissed } from '../lib/scheduleActions';
 import { LoggerScreen } from './LiftLogger';
 import { StartScreen, CustomStartScreen, CardioScreen, MaxesScreen, HistoryScreen, ExerciseHistoryScreen, TemplatesScreen } from './LiftMisc';
-import type { CalEvent, EventType } from '../types';
-import { restToday, undoRest } from '../lib/scheduleActions';
+import { EventsScreen } from './LiftEvents';
+import { Workout } from './Workout';
+import { StreakCard } from './Streak';
+import type { Session } from '../types';
+import { CARDIO_CAP } from '../data/cardio';
 
 export function LiftRouter({ route }: { route: Route }) {
   const p = route.parts;
@@ -27,236 +32,296 @@ export function LiftRouter({ route }: { route: Route }) {
     case 'history': return p[2] ? <ExerciseHistoryScreen exId={decodeURIComponent(p[2])} /> : <HistoryScreen />;
     case 'templates': return <TemplatesScreen />;
     case 'events': return <EventsScreen />;
-    case 'day': return <DayScreen date={p[2]} />;
-    default: return <LiftHome />;
+    case 'day': nav(`/lift?view=day&date=${p[2]}`, true); return null;
+    default: return <LiftHome view={(route.q.get('view') as View) ?? 'day'} date={route.q.get('date') ?? undefined} />;
   }
 }
 
-export function statusColor(p: DayPlan): string {
-  if (p.status === 'replaced' || p.sessions.some((s) => s.kind === 'custom' && s.status === 'done')) return 'var(--custom)';
-  if (p.status === 'done') return 'var(--good)';
-  if (p.status === 'missed') return 'var(--bad)';
-  if (p.status === 'skipped' || p.status === 'moved') return 'var(--muted)';
-  if (p.events.length) return 'var(--fat)';
-  if (p.isLift) return 'var(--accent)';
-  if (p.cardio) return 'var(--carbs)';
-  return '#3a4350';
-}
-export function shortLabel(p: DayPlan): string {
-  if (p.restDay) return 'Rest';
-  if (p.slot === 'school') return 'Schl';
-  if ((p.slot === 'upper' || p.slot === 'lower') && p.splitDay) return `D${p.splitDay}`;
-  if (p.slot === 'upper') return 'Up';
-  if (p.slot === 'lower') return 'Low';
-  if (p.slot === 'cardio1') return 'Int';
-  if (p.slot === 'cardio2') return 'Cardio';
-  if (p.events.length) return p.events[0].type === 'travel' ? 'Trip' : p.events[0].type === 'sushi' ? 'Sushi' : p.events[0].type === 'sick' ? 'Sick' : 'Game';
-  if (p.mobility) return 'Mob';
-  return 'Rest';
-}
+type View = 'day' | 'week' | 'month';
+const go = (view: View, date?: string) => nav(`/lift?view=${view}${date ? `&date=${date}` : ''}`, true);
 
-function LiftHome() {
+function LiftHome({ view, date }: { view: View; date?: string }) {
   const today = useToday();
+  const d = date ?? today;
   const ctx = useCtx(today);
-  const [view, setView] = useState<'week' | 'month'>('week');
-  const [offset, setOffset] = useState(0);
-  const [monthOff, setMonthOff] = useState(0);
-  const wDates = useMemo(() => weekDates(addDays(today, offset * 7)), [today, offset]);
-  const md = useMemo(() => { const d = fromISO(today); d.setMonth(d.getMonth() + monthOff, 1); return { y: d.getFullYear(), m: d.getMonth() }; }, [today, monthOff]);
-  const mDates = useMemo(() => monthGrid(md.y, md.m), [md]);
-  const preRotation = ctx ? weekDates(today)[6] < ctx.settings.rotationStart : false;
-  const thisWeek = useMemo(() => weekDates(preRotation ? addDays(today, 7) : today), [today, preRotation]);
-  const plans = usePlans(ctx, [...new Set([...wDates, ...mDates, ...thisWeek])]);
-  const custom = useLiveQuery(() => db.customExercises.toArray(), []) ?? [];
-  const lighter = useLiveQuery(() => db.kv.get('lighterWeek'), []);
-  if (!ctx || !plans) return null;
-  const tw = thisWeek.map((d) => plans[d]);
-  const upper = tw.find((p) => p.slot === 'upper' && p.splitDay)?.splitDay ?? tw.find((p) => p.sessions.some((s) => s.kind === 'split' && s.splitDay && s.splitDay % 2))?.splitDay;
-  const lower = tw.find((p) => p.slot === 'lower' && p.splitDay)?.splitDay ?? tw.find((p) => p.sessions.some((s) => s.kind === 'split' && s.splitDay && s.splitDay % 2 === 0))?.splitDay;
-  const shown = wDates.map((d) => plans[d]);
-  const plannedCount = shown.filter((p) => p.isLift || p.cardio || p.status === 'replaced').length;
-  const doneCount = shown.filter((p) => p.status === 'done' || p.status === 'replaced').length;
-  const sets = weeklyMuscleSets(ctx.sessions, today, custom);
-  const latSets = sets.sideDelts ?? 0;
-  const satDone = tw.find((p) => dow(p.date) === 6)?.status === 'done';
-
   return (
     <div>
-      <div className="header">
-        <div><div className="small muted">Lift</div><h1>{preRotation ? 'Next week' : 'This week'}: {upper ? `Day ${upper}` : 'upper skipped'} + {lower ? `Day ${lower}` : 'lower skipped'}</h1></div>
-      </div>
-      <div className="pill-nav">
-        <button className="chip" onClick={() => nav('/lift/maxes')}><Icon name="trophy" size={14} />Maxes</button>
-        <button className="chip" onClick={() => nav('/lift/history')}><Icon name="chart" size={14} />History</button>
-        <button className="chip" onClick={() => nav('/lift/templates')}><Icon name="list" size={14} />Templates</button>
-        <button className="chip" onClick={() => nav('/lift/events')}><Icon name="cal" size={14} />Events</button>
-        <button className="chip" onClick={() => nav(`/lift/custom?date=${today}`)}><Icon name="plus" size={14} />Log a different workout</button>
-      </div>
-
-      {lighter?.value?.week === weekStart(today) && <div className="card warn small"><b>Lighter week suggested.</b> Many exercises stalled or dropped. Do 1 set each and stop 2-3 reps short this week instead of adding weight.</div>}
-
-      <div className="card">
-        <div className="row between mb">
-          <Seg value={view} onChange={setView} options={[{ v: 'week', label: 'Week' }, { v: 'month', label: 'Month' }]} />
-        </div>
-        {view === 'week' ? (
-          <>
-            <div className="row between mb">
-              <button className="icon-btn plain" onClick={() => setOffset(offset - 1)}><Icon name="left" /></button>
-              <div className="center"><div className="b">{fmtShort(wDates[0])} - {fmtShort(wDates[6])}</div><div className="tiny muted">{doneCount}/{plannedCount} done ({plannedCount ? Math.round((doneCount / plannedCount) * 100) : 0}%)</div></div>
-              <button className="icon-btn plain" onClick={() => setOffset(offset + 1)}><Icon name="right" /></button>
-            </div>
-            <Bar value={doneCount} goal={Math.max(1, plannedCount)} color="var(--good)" />
-            <div className="list mt">
-              {shown.map((p) => (
-                <button key={p.date} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => nav(`/lift/day/${p.date}`)}>
-                  <div style={{ width: 40 }} className="center"><div className="tiny muted">{DOW_SHORT[dow(p.date)]}</div><div className={`b ${p.date === today ? '' : ''}`} style={{ color: p.date === today ? 'var(--accent)' : undefined }}>{fromISO(p.date).getDate()}</div></div>
-                  <span className="dot" style={{ background: statusColor(p) }} />
-                  <div className="grow" style={{ minWidth: 0 }}>
-                    <div className="b ellip">{p.restDay ? 'Rest day' : p.label}</div>
-                    <div className="tiny muted ellip">{[p.practice ? 'Practice' : '', ...p.events.map((e) => e.title), p.note ?? ''].filter(Boolean).join(' | ')}</div>
-                  </div>
-                  <StatusChip p={p} />
-                </button>
-              ))}
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="row between mb">
-              <button className="icon-btn plain" onClick={() => setMonthOff(monthOff - 1)}><Icon name="left" /></button>
-              <div className="b">{MONTHS_LONG[md.m]} {md.y}</div>
-              <button className="icon-btn plain" onClick={() => setMonthOff(monthOff + 1)}><Icon name="right" /></button>
-            </div>
-            <div className="cal">
-              {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="cal-h">{d}</div>)}
-              {mDates.map((d) => {
-                const p = plans[d];
-                return (
-                  <button key={d} className={`cal-d ${fromISO(d).getMonth() !== md.m ? 'out' : ''} ${d === today ? 'today' : ''}`} onClick={() => nav(`/lift/day/${d}`)}>
-                    <div className="row between"><span className="b">{fromISO(d).getDate()}</span>{(p.status === 'done' || p.status === 'replaced') && <span style={{ color: statusColor(p) }}><Icon name="check" size={12} stroke={3} /></span>}</div>
-                    <div className="row" style={{ gap: 3 }}><span className="dot" style={{ background: statusColor(p) }} /><span className="ellip" style={{ fontSize: 10.5 }}>{shortLabel(p)}</span></div>
-                    {p.practice && <div style={{ fontSize: 9.5 }} className="muted">Prac</div>}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="row wrap tiny muted mt" style={{ gap: 10 }}>
-              {[['var(--accent)', 'Lift'], ['var(--carbs)', 'Cardio'], ['var(--good)', 'Done'], ['var(--custom)', 'Outside / replaced'], ['var(--bad)', 'Missed'], ['var(--fat)', 'Event']].map(([c, l]) => <span key={l} className="row" style={{ gap: 4 }}><span className="dot" style={{ background: c }} />{l}</span>)}
-            </div>
-          </>
-        )}
-      </div>
-
-      {satDone && latSets < 10 && <div className="card small"><b>Side delts at {latSets}/10 sets.</b> Optional: a 10-min lateral-raise finisher (3-4 sets) after Sunday cardio.</div>}
-
-      <div className="card">
-        <div className="card-h"><h3>V-taper sets this week</h3><span className="tiny muted">split + school + outside</span></div>
-        {MUSCLE_TARGETS.filter((m) => VTAPER_KEYS.includes(m.key)).map((m) => <SetBar key={m.key} label={m.label} n={sets[m.key] ?? 0} lo={m.lo} hi={m.hi} />)}
-      </div>
-      <div className="card">
-        <div className="card-h"><h3>All muscles</h3></div>
-        {MUSCLE_TARGETS.filter((m) => !VTAPER_KEYS.includes(m.key)).map((m) => <SetBar key={m.key} label={m.label} n={sets[m.key] ?? 0} lo={m.lo} hi={m.hi} />)}
-      </div>
+      <TopBar title="Lift" right={<button className="icon-btn" onClick={() => nav(`/lift/custom?date=${d}`)} aria-label="Log a different workout"><Icon name="plus" /></button>} />
+      <div className="mb"><Seg value={view} onChange={(v) => go(v)} options={[{ v: 'day', label: 'Day' }, { v: 'week', label: 'Week' }, { v: 'month', label: 'Month' }]} /></div>
+      {ctx && (view === 'week' ? <WeekView ctx={ctx} date={d} /> : view === 'month' ? <MonthView ctx={ctx} date={d} /> : <DayView ctx={ctx} date={d} />)}
     </div>
   );
 }
 
-function SetBar({ label, n, lo, hi }: { label: string; n: number; lo: number; hi: number }) {
-  const color = n >= lo && n <= hi ? 'var(--good)' : n > hi ? 'var(--fat)' : 'var(--accent)';
-  return (
-    <div className="mb">
-      <div className="row between small"><span>{label}</span><span className="num muted">{n} / {lo}-{hi}</span></div>
-      <Bar value={n} goal={hi} color={color} lo={lo} hi={hi} />
-    </div>
-  );
+// ---------------- colors / labels ----------------
+export function slotColor(p: DayPlan): string {
+  if (p.events.some((e) => e.type === 'game' || e.type === 'tournament' || e.type === 'travel' || e.type === 'sick')) return 'var(--custom)';
+  if (p.slot === 'upper' || p.slot === 'lower') return 'var(--accent)';
+  if (p.slot === 'school') return 'var(--carbs)';
+  if (p.cardio) return 'var(--good)';
+  return '#5b6472';
+}
+function dayTitle(p: DayPlan): string {
+  if (p.restDay) return 'Rest day';
+  if ((p.slot === 'upper' || p.slot === 'lower') && p.splitDay) return SPLIT_BASE[p.splitDay].name;
+  if (p.slot === 'school') return p.practice ? 'School lift + practice' : 'School lift';
+  if (p.cardio) return `${p.slot === 'cardio1' ? 'Cardio 1' : 'Cardio 2'} - ${p.cardio.name}`;
+  if (p.events.length) return p.label;
+  if (p.mobility) return 'Mobility';
+  return p.practice ? 'Practice day' : 'Rest';
+}
+function useSchoolCount() { return useLiveQuery(async () => { const t = await defaultSchoolTemplate(); return t ? { n: t.exercises.length, sets: t.exercises.reduce((a, e) => a + e.sets, 0) } : null; }, []); }
+function dayLine(p: DayPlan, school: { n: number; sets: number } | null | undefined): string {
+  if (p.restDay) return 'Recover';
+  if ((p.slot === 'upper' || p.slot === 'lower') && p.splitDay) { const pl = SPLIT_PLANS[p.splitDay]; const sets = pl.reduce((a, x) => a + x.sets, 0); return `${pl.length} exercises - ~${estMinutes(sets)} min`; }
+  if (p.slot === 'school') return school ? `${school.n} exercises - ~${estMinutes(school.sets)} min` : 'Log what your coach assigns';
+  if (p.cardio) return `${p.cardio.minutes} min - goal ~${p.cardio.goalKcal} cal`;
+  if (p.mobility) return p.mobility;
+  if (p.walkingCounts) return 'Walking counts as cardio';
+  return p.practice ? (p.practiceNote ?? 'Practice') : 'Recover';
+}
+function StatusMark({ p }: { p: DayPlan }) {
+  if (p.status === 'done') return <span style={{ color: 'var(--good)' }}><Icon name="check" size={22} stroke={3} /></span>;
+  if (p.status === 'replaced') return <span className="chip custom">Replaced</span>;
+  if (p.status === 'skipped' || p.status === 'moved') return <span className="muted b" style={{ fontSize: 22 }}>-</span>;
+  if (p.status === 'missed') return <span className="chip bad">Missed</span>;
+  return null;
 }
 
-export function StatusChip({ p }: { p: DayPlan }) {
-  const map: Record<string, [string, string]> = { done: ['good', 'Done'], missed: ['bad', 'Missed'], replaced: ['custom', 'Replaced'], skipped: ['', 'Skipped'], moved: ['', 'Moved'], planned: ['', ''], rest: ['', ''], partial: ['warn', 'Partial'] };
-  const [cls, txt] = map[p.status] ?? ['', ''];
-  const extra = p.sessions.some((s) => s.relation === 'extra' && s.status === 'done');
-  if (!txt && !extra) return null;
-  return <span className={`chip ${extra && !txt ? 'custom' : cls}`}>{txt || 'Extra'}</span>;
-}
-
-function DayScreen({ date }: { date: string }) {
-  const today = useToday();
-  const ctx = useCtx(today);
+// ---------------- Day ----------------
+function DayView({ ctx, date }: { ctx: Ctx; date: string }) {
+  const today = ctx.today;
   const plans = usePlans(ctx, [date]);
   const p = plans?.[date];
-  if (!ctx || !p) return null;
+  const swipe = useSwipe(() => go('day', addDays(date, 1)), () => go('day', addDays(date, -1)));
+  const missed = date === today ? findMissedSplits(ctx) : [];
+  if (!p) return null;
+  return (
+    <div {...swipe}>
+      <DateNav date={date} today={today} onChange={(x) => go('day', x === today ? undefined : x)} />
+      {date === today && <StreakCard />}
+      {missed.map((m) => (
+        <div key={m.date} className="card warn">
+          <div className="b">You missed Day {m.splitDay} ({fmtShort(m.date)})</div>
+          <div className="small muted">It stays next in line. What do you want to do?</div>
+          <div className="row wrap mt" style={{ gap: 8 }}>
+            <button className="btn sm primary" onClick={async () => toast(await resolveMissed(ctx, m, 'today'))}>Do it today</button>
+            <button className="btn sm" onClick={async () => toast(await resolveMissed(ctx, m, 'move'))}>Move to next free day</button>
+            <button className="btn sm ghost" onClick={async () => toast(await resolveMissed(ctx, m, 'skip'))}>Skip it</button>
+          </div>
+        </div>
+      ))}
+      {p.banners.map((b, i) => <div key={i} className="card accent small">{b}</div>)}
+      {(p.practice || p.reminders.length > 0 || p.optional) && (
+        <div className="card small">
+          {p.practice && <div className="row b" style={{ fontSize: 16 }}><Icon name="run" size={20} />{p.practiceNote ?? 'Practice'}</div>}
+          {p.reminders.map((r, i) => <div key={i} className="muted" style={{ padding: '3px 0' }}>{r}</div>)}
+          {p.optional && <div className="muted">{p.optional}</div>}
+        </div>
+      )}
+      {p.isLift && !p.restDay ? <LiftDay ctx={ctx} p={p} /> : p.cardio && !p.restDay ? <CardioCard p={p} /> : <RestCard ctx={ctx} p={p} />}
+      <OtherSessions p={p} />
+      <div className="row wrap mb" style={{ gap: 8 }}>
+        <button className="btn sm" onClick={() => nav(`/lift/custom?date=${date}`)}>Log a different workout</button>
+        {date >= today && (p.isLift || p.cardio) && !p.restDay && p.status !== 'done' && <button className="btn sm ghost" onClick={async () => toast(await restToday(ctx, date))}><Icon name="moon" size={16} />{date === today ? 'Rest today' : 'Rest this day'}</button>}
+        {p.restDay && <button className="btn sm ghost" onClick={() => undoRest(date)}>Undo rest</button>}
+      </div>
+      <BelowDay ctx={ctx} date={date} />
+    </div>
+  );
+}
+
+function LiftDay({ ctx, p }: { ctx: Ctx; p: DayPlan }) {
+  const existing = p.sessions.find((s) => (s.kind === 'split' || s.kind === 'school') && s.relation !== 'extra');
+  const [draft, setDraft] = useState<Session | null>(null);
+  useEffect(() => { let on = true; setDraft(null); if (!existing) buildDraft(ctx, p.date, p.slot, p.splitDay).then((d) => on && setDraft(d)); return () => { on = false; }; }, [p.date, p.slot, p.splitDay, !!existing]);
+  if (p.status === 'replaced') return <div className="card"><h2>{dayTitle(p)}</h2><div className="small muted mt">{p.note}</div></div>;
+  const s = existing ?? draft;
+  if (!s) return <div className="card muted">Loading workout...</div>;
+  const title = p.splitDay && (p.slot === 'upper' || p.slot === 'lower') ? SPLIT_BASE[p.splitDay].title : s.name;
+  return <Workout key={p.date} initial={s} title={title} />;
+}
+
+export function CardioCard({ p }: { p: DayPlan }) {
+  const c = p.cardio!;
+  const done = p.sessions.find((s) => s.kind === 'cardio' && s.status === 'done');
+  const prog = useLiveQuery(() => db.kv.get('cardioProg'), [])?.value ?? {};
+  const extra = prog[p.slot] ?? 0;
+  const minutes = Math.min(CARDIO_CAP[p.slot as 'cardio1' | 'cardio2'] ?? 60, c.minutes + extra);
+  return (
+    <div className="card accent">
+      <div className="row between"><div className="small muted">{p.slot === 'cardio1' ? 'Cardio 1 - intervals' : 'Cardio 2 - steady'}</div>{done && <span className="chip good"><Icon name="check" size={14} />Done</span>}</div>
+      <h2 style={{ fontSize: 24 }}>{c.name}</h2>
+      <div className="row mt" style={{ gap: 18 }}>
+        <div><div className="big-key" style={{ fontSize: 30 }}>{minutes}</div><div className="small muted">min</div></div>
+        <div><div className="big-key" style={{ fontSize: 30 }}>~{c.goalKcal}</div><div className="small muted">cal goal</div></div>
+        <div><div className="big-key" style={{ fontSize: 30 }}>{c.machine.split(' + ')[0]}</div><div className="small muted">machine</div></div>
+      </div>
+      <div className="mt" style={{ fontSize: 17, lineHeight: 1.55 }}>{c.settings.split('. ').filter(Boolean).map((l, i) => <div key={i}>{l.replace(/\.$/, '')}</div>)}</div>
+      <div className="small muted mt">{c.summary}</div>
+      {extra > 0 && <div className="small mt" style={{ color: 'var(--good)' }}>Progression: +{extra} min (or +1 level) since it felt easy.</div>}
+      {done ? <div className="small mt">{done.cardio?.minutes} min | {done.cardio?.whoopKcal ?? done.cardio?.machineKcal ?? '?'} cal{done.cardio?.avgHr ? ` | ${done.cardio.avgHr} bpm` : ''}</div>
+        : <button className="btn primary block mt" onClick={() => nav(`/lift/cardio?date=${p.date}`)}><Icon name="play" size={18} />Start</button>}
+    </div>
+  );
+}
+
+function RestCard({ ctx, p }: { ctx: Ctx; p: DayPlan }) {
+  const check = useLiveQuery(() => db.dayChecks.get(p.date), [p.date]);
+  const next = useMemo(() => {
+    const ds = Array.from({ length: 14 }, (_, i) => addDays(p.date, i + 1));
+    return ds;
+  }, [p.date]);
+  const plans = usePlans(ctx, next);
+  const nextLift = plans ? next.map((d) => plans[d]).find((x) => x.isLift && !x.restDay) : undefined;
+  const done = !!check?.restDone || !!check?.practiceDone || p.restDay;
+  return (
+    <div className="card accent">
+      <div className="small muted">{p.dayType}</div>
+      <h2 style={{ fontSize: 24 }}>{p.practice ? 'Practice day' : dayTitle(p)}</h2>
+      {p.label !== dayTitle(p) && <div className="small muted mt">{p.label}</div>}
+      {p.mobility && <div className="mt" style={{ fontSize: 17 }}>{p.mobility}</div>}
+      {p.walkingCounts && <div className="mt" style={{ fontSize: 17 }}>Walking around counts as today's cardio.</div>}
+      {nextLift && <div className="small mt">Next lift: <b>{fmtLong(nextLift.date)}</b> - {dayTitle(nextLift)}</div>}
+      {p.date <= ctx.today && <button className={`btn block mt ${done ? 'good' : 'primary'}`} onClick={() => db.dayChecks.put({ ...(check ?? { date: p.date }), date: p.date, ...(p.practice ? { practiceDone: !check?.practiceDone } : { restDone: !check?.restDone }) })}>
+        <Icon name="check" size={18} />{done ? (p.practice ? 'Practice checked off' : 'Rest day checked off') : (p.practice ? 'Check off practice' : 'Check off rest day')}</button>}
+      {p.date <= ctx.today && <button className="btn sm ghost mt" onClick={() => db.dayChecks.put({ ...(check ?? { date: p.date }), date: p.date, sick: !check?.sick })}>{check?.sick ? 'Marked sick (tap to undo)' : 'Mark as sick day'}</button>}
+    </div>
+  );
+}
+
+function OtherSessions({ p }: { p: DayPlan }) {
+  const xs = p.sessions.filter((s) => s.kind === 'custom' || s.relation === 'extra');
+  if (!xs.length) return null;
+  return <>{xs.map((s) => (
+    <button key={s.id} className="card" style={{ width: '100%', textAlign: 'left', borderColor: 'rgba(179,140,255,0.5)' }} onClick={() => nav(`/lift/session/${s.id}`)}>
+      <div className="row between"><div className="b">{s.name}</div><span className="chip custom">{s.relation === 'replaced' ? 'Replaced plan' : 'Extra'}</span></div>
+      <div className="small muted">{s.exercises.map((e) => e.name).join(', ') || 'No exercises yet'}</div>
+    </button>))}</>;
+}
+
+function BelowDay({ ctx, date }: { ctx: Ctx; date: string }) {
+  const week = weekDates(date);
+  const plans = usePlans(ctx, week);
+  const maxes = useLiveQuery(() => db.maxes.toArray(), []) ?? [];
+  const custom = useLiveQuery(() => db.customExercises.toArray(), []) ?? [];
+  const recent = ctx.sessions.filter((s) => s.status === 'done').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
+  const cardioWeek = ctx.sessions.filter((s) => s.kind === 'cardio' && s.status === 'done' && week.includes(s.date));
+  const sets = weeklyMuscleSets(ctx.sessions, date, custom);
+  if (!plans) return null;
+  const cardioDays = week.map((d) => plans[d]).filter((x) => x.cardio);
+  return (
+    <>
+      <Collapsible title="Cardio" right={<span className="small muted">{cardioWeek.reduce((a, s) => a + (s.cardio?.minutes ?? 0), 0)} min this week</span>}>
+        {cardioDays.length === 0 && <div className="small muted">No cardio planned this week.</div>}
+        {cardioDays.map((c) => (
+          <button key={c.date} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => go('day', c.date)}>
+            <div className="grow"><div className="b">{DOW_SHORT[dow(c.date)]} - {c.cardio!.name}</div><div className="small muted">{c.cardio!.minutes} min - goal ~{c.cardio!.goalKcal} cal</div></div><StatusMark p={c} />
+          </button>
+        ))}
+      </Collapsible>
+      <Collapsible title="Maxes" right={<button className="btn sm" onClick={(e) => { e.preventDefault(); nav('/lift/maxes'); }}>Open</button>}>
+        {maxes.map((m) => <div key={m.exId} className="li"><div className="grow b">{m.name}</div><div className="right"><div className="b" style={{ fontSize: 20 }}>{m.current} lb</div>{m.goal && <div className="small muted">Goal {m.goal}</div>}</div></div>)}
+      </Collapsible>
+      <Collapsible title="History" right={<button className="btn sm" onClick={(e) => { e.preventDefault(); nav('/lift/history'); }}>All</button>}>
+        {recent.length === 0 && <Empty>No workouts logged yet.</Empty>}
+        {recent.map((s) => <button key={s.id} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => nav(`/lift/session/${s.id}`)}><div className="grow"><div className="b">{s.name}</div><div className="small muted">{fmtShort(s.date)}{s.kind === 'cardio' ? ` - ${s.cardio?.minutes} min` : ` - ${s.exercises.length} exercises`}</div></div><Icon name="right" size={18} /></button>)}
+      </Collapsible>
+      <Collapsible title="Weekly sets (V-taper)">
+        {MUSCLE_TARGETS.filter((m) => VTAPER_KEYS.includes(m.key)).concat(MUSCLE_TARGETS.filter((m) => !VTAPER_KEYS.includes(m.key))).map((m) => {
+          const n = sets[m.key] ?? 0;
+          return <div key={m.key} className="mb"><div className="row between small"><span>{m.label}</span><span className="num muted">{n} / {m.lo}-{m.hi}</span></div><Bar value={n} goal={m.hi} color={n >= m.lo && n <= m.hi ? 'var(--good)' : n > m.hi ? 'var(--fat)' : 'var(--accent)'} lo={m.lo} hi={m.hi} /></div>;
+        })}
+      </Collapsible>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className="btn sm" onClick={() => nav('/lift/events')}><Icon name="cal" size={16} />Events</button>
+        <button className="btn sm" onClick={() => nav('/lift/templates')}><Icon name="list" size={16} />Templates</button>
+      </div>
+    </>
+  );
+}
+
+// ---------------- Week ----------------
+function WeekView({ ctx, date }: { ctx: Ctx; date: string }) {
+  const today = ctx.today;
+  const ws = weekStart(date);
+  const days = weekDates(ws);
+  const plans = usePlans(ctx, days);
+  const school = useSchoolCount();
+  const lighter = useLiveQuery(() => db.kv.get('lighterWeek'), []);
+  if (!plans) return null;
+  const list = days.map((d) => plans[d]);
+  const planned = list.filter((p) => (p.isLift || p.cardio) && !p.restDay).length;
+  const done = list.filter((p) => p.status === 'done' || p.status === 'replaced').length;
   return (
     <div>
-      <SubHeader title={fmtLong(date)} />
-      <div className="card accent">
-        <div className="small muted">{p.dayType}{p.practice && p.dayType !== 'Practice' ? ' | practice' : ''}</div>
-        <h2>{p.restDay ? 'Rest day' : p.label}</h2>
-        {p.note && <div className="small muted mt">{p.note}</div>}
-        {p.cardio && <div className="small mt">{p.cardio.name}: {p.cardio.summary}<div className="muted tiny">{p.cardio.settings}</div></div>}
-        {p.mobility && <div className="small mt">{p.mobility}</div>}
-        <div className="row wrap mt" style={{ gap: 8 }}>
-          {p.isLift && p.status !== 'done' && date >= today && <button className="btn primary sm" onClick={() => nav(`/lift/start?date=${date}`)}>Start</button>}
-          {p.cardio && p.status !== 'done' && date <= today && <button className="btn primary sm" onClick={() => nav(`/lift/cardio?date=${date}`)}>Log cardio</button>}
-          <button className="btn sm" onClick={() => nav(`/lift/custom?date=${date}`)}>Log a different workout</button>
-          {date >= today && (p.isLift || p.cardio) && !p.restDay && <button className="btn sm ghost" onClick={async () => toast(await restToday(ctx, date))}>Rest this day</button>}
-          {p.restDay && <button className="btn sm ghost" onClick={() => undoRest(date)}>Undo rest</button>}
-        </div>
+      <div className="datenav">
+        <button className="icon-btn" onClick={() => go('week', addDays(ws, -7))} aria-label="Previous week"><Icon name="left" /></button>
+        <div className="label" style={{ fontSize: 18 }}>{fmtShort(ws)} - {fmtShort(addDays(ws, 6))}</div>
+        <button className="icon-btn" onClick={() => go('week', addDays(ws, 7))} aria-label="Next week"><Icon name="right" /></button>
+        {!days.includes(today) && <button className="btn sm primary" onClick={() => go('week')}>Today</button>}
       </div>
-      {p.events.map((e) => <div key={e.id} className="card small"><b>{e.title}</b> ({EVENT_LABEL[e.type]}) {e.note}</div>)}
-      {p.banners.map((b, i) => <div key={i} className="card small muted">{b}</div>)}
-      {p.splitDay && (p.slot === 'upper' || p.slot === 'lower') && (
-        <div className="card"><h3 className="mb">{SPLIT_BASE[p.splitDay].name}</h3><div className="small muted">{SPLIT_BASE[p.splitDay].focus}. Every exercise 2 x 7-10, tempo 3-1-1-0, plus V-taper add-ons.</div></div>
-      )}
-      <h3 className="mb mt2">Sessions</h3>
-      {p.sessions.length === 0 && <Empty>Nothing logged.</Empty>}
-      {p.sessions.map((s) => (
-        <button key={s.id} className="card" style={{ width: '100%', textAlign: 'left', borderColor: s.kind === 'custom' ? 'rgba(179,140,255,0.5)' : undefined }} onClick={() => nav(`/lift/session/${s.id}`)}>
-          <div className="row between"><div className="b">{s.name}</div><span className={`chip ${s.kind === 'custom' ? 'custom' : s.status === 'done' ? 'good' : ''}`}>{s.relation === 'replaced' ? 'Replaced plan' : s.relation === 'extra' ? 'Extra' : s.status === 'done' ? 'Done' : 'In progress'}</span></div>
-          <div className="small muted">{s.kind === 'cardio' ? `${s.cardio?.minutes} min | ${s.cardio?.whoopKcal ?? s.cardio?.machineKcal ?? '?'} kcal` : s.exercises.map((e) => e.name).join(', ')}</div>
+      {lighter?.value?.week === ws && <div className="card warn small">Lighter week suggested: 1 set each, stop 2-3 reps short.</div>}
+      <div className="card tight"><div className="row between small"><span>{done} of {planned} done</span><span className="muted">{planned ? Math.round((done / planned) * 100) : 0}%</span></div><div className="mt" style={{ marginTop: 6 }}><Bar value={done} goal={Math.max(1, planned)} color="var(--good)" /></div></div>
+      {list.map((p) => (
+        <button key={p.date} className="card row" style={{ width: '100%', textAlign: 'left', borderColor: p.date === today ? 'var(--accent)' : undefined }} onClick={() => go('day', p.date === today ? undefined : p.date)}>
+          <div className="center" style={{ width: 46 }}><div className="small muted">{DOW_SHORT[dow(p.date)]}</div><div className="b" style={{ fontSize: 22, color: p.date === today ? 'var(--accent)' : undefined }}>{fromISO(p.date).getDate()}</div></div>
+          <span className="dot" style={{ background: slotColor(p), width: 10, height: 10 }} />
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="b ellip" style={{ fontSize: 17 }}>{dayTitle(p)}{p.practice && p.slot !== 'school' ? ' + practice' : ''}</div>
+            <div className="small muted ellip">{dayLine(p, school)}{p.events.length ? ` | ${p.events.map((e) => e.title).join(', ')}` : ''}</div>
+          </div>
+          <StatusMark p={p} />
         </button>
       ))}
     </div>
   );
 }
 
-function EventsScreen() {
-  const events = useLiveQuery(() => db.events.orderBy('start').toArray(), []) ?? [];
-  const [open, setOpen] = useState(false);
-  const [ev, setEv] = useState<CalEvent>({ type: 'game', title: 'Game', start: '', end: '' });
-  const today = useToday();
+// ---------------- Month ----------------
+function MonthView({ ctx, date }: { ctx: Ctx; date: string }) {
+  const today = ctx.today;
+  const d0 = fromISO(date);
+  const y = d0.getFullYear(), m = d0.getMonth();
+  const grid = useMemo(() => monthGrid(y, m), [y, m]);
+  const plans = usePlans(ctx, grid);
+  const prs = useLiveQuery(() => db.prs.toArray(), []) ?? [];
+  if (!plans) return null;
+  const inMonth = grid.filter((d) => fromISO(d).getMonth() === m);
+  const planned = inMonth.filter((d) => (plans[d].isLift || plans[d].cardio) && !plans[d].restDay && d <= today).length;
+  const done = inMonth.filter((d) => plans[d].status === 'done' || plans[d].status === 'replaced').length;
+  const mk = (n: number) => { const x = new Date(y, m + n, 1, 12); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`; };
+  const monthPrs = prs.filter((p) => p.date.slice(0, 7) === inMonth[0].slice(0, 7)).length;
   return (
     <div>
-      <SubHeader title="Events" right={<button className="btn sm primary" onClick={() => { setEv({ type: 'game', title: 'Game', start: today, end: today }); setOpen(true); }}><Icon name="plus" size={16} />Add</button>} />
-      <p className="small muted">Events rewrite that week automatically: no lower lift or hard cardio the day before games, no Friday intervals in game weeks, travel skips lifts (walking counts), and sushi mode reserves dinner macros.</p>
-      {events.length === 0 && <Empty>No events.</Empty>}
-      <div className="list card">
-        {events.map((e) => (
-          <div key={e.id} className="li">
-            <div className="grow"><div className="b">{e.title}</div><div className="small muted">{EVENT_LABEL[e.type]} | {fmtShort(e.start)}{e.end !== e.start ? ` - ${fmtShort(e.end)}` : ''}</div></div>
-            <button className="icon-btn plain" onClick={() => { setEv(e); setOpen(true); }}><Icon name="edit" size={18} /></button>
-            <button className="icon-btn plain" onClick={() => db.events.delete(e.id!)}><Icon name="trash" size={18} /></button>
-          </div>
-        ))}
+      <div className="datenav">
+        <button className="icon-btn" onClick={() => go('month', mk(-1))} aria-label="Previous month"><Icon name="left" /></button>
+        <div className="label">{MONTHS_LONG[m]} {y}</div>
+        <button className="icon-btn" onClick={() => go('month', mk(1))} aria-label="Next month"><Icon name="right" /></button>
+        {!inMonth.includes(today) && <button className="btn sm primary" onClick={() => go('month')}>Today</button>}
       </div>
-      <Sheet open={open} onClose={() => setOpen(false)} title={ev.id ? 'Edit event' : 'New event'}>
-        <div className="col">
-          <label className="field">Type
-            <select className="input" value={ev.type} onChange={(e) => { const t = e.target.value as EventType; setEv({ ...ev, type: t, title: ev.title && !Object.values(EVENT_LABEL).includes(ev.title) && ev.title !== 'Game' ? ev.title : EVENT_LABEL[t] }); }}>
-              {(Object.keys(EVENT_LABEL) as EventType[]).map((t) => <option key={t} value={t}>{EVENT_LABEL[t]}</option>)}
-            </select>
-          </label>
-          <label className="field">Title<input className="input" value={ev.title} onChange={(e) => setEv({ ...ev, title: e.target.value })} /></label>
-          <div className="grid2">
-            <label className="field">Start<input className="input" type="date" value={ev.start} onChange={(e) => setEv({ ...ev, start: e.target.value, end: ev.end < e.target.value ? e.target.value : ev.end })} /></label>
-            <label className="field">End<input className="input" type="date" value={ev.end} onChange={(e) => setEv({ ...ev, end: e.target.value })} /></label>
-          </div>
-          <label className="field">Note<input className="input" value={ev.note ?? ''} onChange={(e) => setEv({ ...ev, note: e.target.value })} /></label>
-          <button className="btn primary block" disabled={!ev.start || !ev.end} onClick={async () => { await db.events.put(ev); setOpen(false); toast('Event saved - schedule updated'); }}>Save</button>
+      <div className="card">
+        <div className="cal">
+          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => <div key={x} className="cal-h" style={{ fontSize: 13 }}>{x}</div>)}
+          {grid.map((d) => {
+            const p = plans[d]; const out = fromISO(d).getMonth() !== m;
+            const ok = p.status === 'done' || p.status === 'replaced';
+            return (
+              <button key={d} className="cal-d" style={{ opacity: out ? 0.3 : 1, alignItems: 'center', justifyContent: 'center', minHeight: 52, borderColor: d === today ? 'var(--accent)' : undefined, borderWidth: d === today ? 2 : 1, borderRadius: d === today ? 999 : 10 }} onClick={() => go('day', d === today ? undefined : d)}>
+                <span className="b" style={{ fontSize: 15 }}>{fromISO(d).getDate()}</span>
+                {ok ? <span style={{ color: 'var(--good)' }}><Icon name="check" size={14} stroke={3} /></span> : <span className="dot" style={{ background: slotColor(p), width: 9, height: 9 }} />}
+              </button>
+            );
+          })}
         </div>
-      </Sheet>
+        <div className="row wrap small muted mt" style={{ gap: 12 }}>
+          {[['var(--accent)', 'Split lift'], ['var(--carbs)', 'School lift'], ['var(--good)', 'Cardio'], ['#5b6472', 'Rest'], ['var(--custom)', 'Event / game']].map(([c, l]) => <span key={l} className="row" style={{ gap: 5 }}><span className="dot" style={{ background: c, width: 9, height: 9 }} />{l}</span>)}
+        </div>
+      </div>
+      <div className="grid2">
+        <div className="card"><div className="small muted">Workouts this month</div><div className="big-key" style={{ fontSize: 32 }}>{done}<span className="small muted"> / {planned}</span></div><div className="small muted">done vs planned so far</div></div>
+        <div className="card"><div className="small muted">PRs this month</div><div className="big-key" style={{ fontSize: 32 }}>{monthPrs}</div></div>
+      </div>
     </div>
   );
 }
-
-export { isCardioSlot };

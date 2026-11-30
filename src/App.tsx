@@ -1,35 +1,81 @@
+import { useEffect, useRef } from 'react';
 import { useRoute, nav } from './lib/router';
 import { Icon } from './components/Icon';
 import { UpdateBanner } from './components/UpdateBanner';
-import { useToast } from './lib/hooks';
+import { useToast, useToday } from './lib/hooks';
 import { RatingHost } from './components/RateMeal';
-import { TodayScreen } from './screens/Today';
 import { FoodRouter } from './screens/Food';
 import { LiftRouter } from './screens/Lift';
 import { GoalRouter } from './screens/Goal';
 import { CoachScreen } from './screens/Coach';
 import { SettingsScreen } from './screens/Settings';
+import { MilestoneHost } from './screens/Streak';
 
 const TABS = [
-  { id: 'today', label: 'Today', icon: 'today' },
   { id: 'food', label: 'Food', icon: 'food' },
   { id: 'lift', label: 'Lift', icon: 'lift' },
   { id: 'goal', label: 'Goal', icon: 'goal' },
   { id: 'coach', label: 'Coach', icon: 'coach' },
 ];
+const TAB_IDS = TABS.map((t) => t.id);
+const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+
+/** Remove ?date= so every tab lands on today. */
+function stripDate() {
+  const h = location.hash.replace(/^#/, '');
+  if (!h.includes('date=')) return;
+  const [p, qs] = h.split('?');
+  const q = new URLSearchParams(qs); q.delete('date');
+  nav(p + (q.toString() ? `?${q}` : ''), true);
+}
+
+// Cold start: open the last tab used (Food the first time), always on today.
+(() => {
+  const h = location.hash.replace(/^#\/?/, '');
+  const top = h.split(/[/?]/)[0];
+  if (!h || !TAB_IDS.includes(top) && top !== 'settings') history.replaceState(null, '', `#/${store.get('lastTab') ?? 'food'}`);
+  else stripDate();
+})();
 
 export function App() {
   const route = useRoute();
   const msg = useToast();
-  const top = route.parts[0] ?? 'today';
+  const today = useToday();
+  const top = route.parts[0] ?? 'food';
+  const hiddenAt = useRef<number | null>(null);
+
+  useEffect(() => { if (TAB_IDS.includes(top)) store.set('lastTab', top); }, [top]);
+  // New day -> back to today everywhere. Returning after 15+ min in the background also resets to today.
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } stripDate(); }, [today]);
+  useEffect(() => {
+    const f = () => {
+      if (document.hidden) hiddenAt.current = Date.now();
+      else if (hiddenAt.current && Date.now() - hiddenAt.current > 15 * 60000) stripDate();
+    };
+    document.addEventListener('visibilitychange', f);
+    return () => document.removeEventListener('visibilitychange', f);
+  }, []);
+  // iOS-style swipe from the left edge = back on detail screens.
+  useEffect(() => {
+    let sx: number | null = null, sy = 0;
+    const ts = (e: TouchEvent) => { const t = e.touches[0]; sx = t.clientX < 24 ? t.clientX : null; sy = t.clientY; };
+    const te = (e: TouchEvent) => {
+      if (sx == null) return; const t = e.changedTouches[0];
+      if (t.clientX - sx > 70 && Math.abs(t.clientY - sy) < 60 && location.hash.split('?')[0].split('/').filter(Boolean).length > 2) history.back();
+      sx = null;
+    };
+    addEventListener('touchstart', ts, { passive: true }); addEventListener('touchend', te, { passive: true });
+    return () => { removeEventListener('touchstart', ts); removeEventListener('touchend', te); };
+  }, []);
+
   let screen;
   switch (top) {
-    case 'food': screen = <FoodRouter route={route} />; break;
     case 'lift': screen = <LiftRouter route={route} />; break;
     case 'goal': screen = <GoalRouter route={route} />; break;
     case 'coach': screen = <CoachScreen route={route} />; break;
     case 'settings': screen = <SettingsScreen route={route} />; break;
-    default: screen = <TodayScreen />;
+    default: screen = <FoodRouter route={route} />;
   }
   return (
     <>
@@ -38,13 +84,14 @@ export function App() {
       <nav className="tabbar">
         <div className="tabbar-inner">
           {TABS.map((t) => (
-            <button key={t.id} className={`tab ${top === t.id || (top === 'settings' && t.id === 'today') ? 'on' : ''}`} onClick={() => nav('/' + t.id)}>
-              <Icon name={t.icon} size={24} />{t.label}
+            <button key={t.id} className={`tab ${top === t.id ? 'on' : ''}`} onClick={() => nav('/' + t.id)} aria-current={top === t.id}>
+              <Icon name={t.icon} size={25} />{t.label}
             </button>
           ))}
         </div>
       </nav>
       <RatingHost />
+      <MilestoneHost />
       {msg && <div className="toast">{msg}</div>}
     </>
   );

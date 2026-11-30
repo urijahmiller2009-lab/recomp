@@ -11,38 +11,86 @@ import type { Settings, SlotKind, MacroTier } from '../types';
 import { EXERCISES, EX_BY_ID } from '../data/exercises';
 import { defaultStep } from '../lib/progression';
 import { exportData, importData } from '../lib/backup';
+import { SubTabs } from '../components/nav';
+import { suppItems, suppWarning } from '../lib/daydata';
+import type { SuppItem } from '../types';
 
 export function SettingsScreen({ route }: { route: Route }) {
   const sec = route.parts[1];
   const s = useLiveQuery(() => db.settings.get('main'), []);
   if (!s) return null;
   const put = (patch: Partial<Settings>) => db.settings.put({ ...s, ...patch });
-  switch (sec) {
-    case 'targets': return <Targets s={s} put={put} />;
-    case 'schedule': return <Schedule s={s} put={put} />;
-    case 'lifting': return <Lifting s={s} put={put} />;
-    case 'coach': return <CoachSettings s={s} put={put} />;
-    case 'data': return <DataSettings s={s} />;
+  const TABS = [['targets', 'Targets'], ['schedule', 'Schedule'], ['lifting', 'Lifting'], ['food', 'Food'], ['meds', 'Meds & supplements'], ['coach', 'Coach'], ['data', 'Backup']].map(([id, label]) => ({ id, label, path: `/settings/${id}` }));
+  const cur = sec ?? 'targets';
+  let body;
+  switch (cur) {
+    case 'schedule': body = <Schedule s={s} put={put} />; break;
+    case 'lifting': body = <Lifting s={s} put={put} />; break;
+    case 'food': body = <FoodSettings s={s} put={put} />; break;
+    case 'meds': body = <MedsSettings />; break;
+    case 'coach': body = <CoachSettings s={s} put={put} />; break;
+    case 'data': body = <DataSettings s={s} />; break;
+    default: body = <Targets s={s} put={put} />;
   }
-  const items = [
-    ['targets', 'Targets + maintenance', 'Protein, fat, calories, water'],
-    ['schedule', 'Weekly schedule', 'What happens each day'],
-    ['lifting', 'Lifting', 'Rest timer, weight steps, rotation'],
-    ['coach', 'AI coach', 'API key, model, photos'],
-    ['likes', 'Likes & dislikes', 'Foods the planner and coach must follow'],
-    ['data', 'Backup', 'Export / import all data'],
-  ];
   return (
     <div>
-      <SubHeader title="Settings" onBack={() => nav('/today')} />
-      <div className="card list">
-        {items.map(([id, t, sub]) => (
-          <button key={id} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => nav(id === 'likes' ? '/food/likes' : `/settings/${id}`)}>
-            <div className="grow"><div className="b">{t}</div><div className="small muted">{sub}</div></div><Icon name="right" size={18} />
-          </button>
-        ))}
+      <div className="topbar"><div className="row"><button className="icon-btn plain" onClick={() => history.length > 1 ? history.back() : nav('/food')} aria-label="Back"><Icon name="left" /></button><h1>Settings</h1></div></div>
+      <SubTabs tabs={TABS} active={cur} />
+      {body}
+      <p className="small muted center mt2">Recomp v{__APP_VERSION__} | all data stays on this phone</p>
+    </div>
+  );
+}
+
+function FoodSettings({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void }) {
+  const [phone, setPhone] = useState(s.momPhone ?? '');
+  const [key, setKey] = useState(s.usdaApiKey ?? '');
+  return (
+    <div>
+      <div className="card col">
+        <div className="b">Mom's phone</div>
+        <div className="small muted">Used by "Send to Mom" on the Grocery List. Stored only on this phone.</div>
+        <input className="input" type="tel" inputMode="tel" placeholder="(555) 555-5555" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <button className="btn primary" onClick={() => { put({ momPhone: phone.trim() || undefined }); toast('Saved'); }}>Save</button>
       </div>
-      <p className="tiny muted center">Recomp v{__APP_VERSION__} | all data stays on this phone</p>
+      <div className="card col">
+        <div className="b">USDA branded food search (optional)</div>
+        <div className="small muted">Add a free api.data.gov key to also search USDA's branded foods. Generic foods already work offline without it.</div>
+        <input className="input" placeholder="api.data.gov key" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
+        <button className="btn" onClick={() => { put({ usdaApiKey: key.trim() || undefined }); toast('Saved'); }}>Save key</button>
+      </div>
+      <div className="card list">
+        <Row label="Water goal (oz)"><NumInput value={s.waterGoal} onChange={(v) => v !== '' && put({ waterGoal: v })} /></Row>
+        <Row label="Water goal, practice days"><NumInput value={s.waterGoalPractice} onChange={(v) => v !== '' && put({ waterGoalPractice: v })} /></Row>
+      </div>
+      <button className="card row between" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/food/likes')}><div><div className="b">Likes & dislikes</div><div className="small muted">Foods the suggestions and Coach must follow</div></div><Icon name="right" /></button>
+    </div>
+  );
+}
+
+function MedsSettings() {
+  const items = useLiveQuery(() => suppItems(), []) ?? [];
+  const [name, setName] = useState('');
+  const save = (xs: SuppItem[]) => setKV('supps', xs);
+  const warn = name ? suppWarning(name) : null;
+  return (
+    <div>
+      <p className="small muted">Your daily checklist in Food &gt; Meals. The app never suggests changing medication - your doctor has the final say.</p>
+      {items.map((i, k) => (
+        <div key={i.id} className="card col">
+          <div className="row between"><input className="input" value={i.name} onChange={(e) => save(items.map((x, j) => (j === k ? { ...x, name: e.target.value } : x)))} />
+            <button className="icon-btn plain" onClick={() => save(items.filter((_, j) => j !== k))} aria-label="Remove"><Icon name="trash" size={18} /></button></div>
+          <label className="row small"><input type="checkbox" checked={i.on} onChange={(e) => save(items.map((x, j) => (j === k ? { ...x, on: e.target.checked } : x)))} style={{ width: 22, height: 22 }} />Show on my checklist</label>
+          {i.kind === 'med' && <label className="field">Dose (optional, only stored here)<input className="input" value={i.dose ?? ''} onChange={(e) => save(items.map((x, j) => (j === k ? { ...x, dose: e.target.value } : x)))} /></label>}
+          {i.note && <div className="small muted">{i.note}</div>}
+        </div>
+      ))}
+      <div className="card col">
+        <div className="b">Add an item</div>
+        <input className="input" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        {warn && <div className="small" style={{ color: 'var(--fat)' }}>{warn}</div>}
+        <button className="btn" disabled={!name || !!(warn && !/creatine/i.test(name))} onClick={() => { save([...items, { id: `s-${Date.now()}`, name, kind: 'supp', when: 'daily', on: true, note: /creatine/i.test(name) ? 'Check with your doctor and parents first.' : undefined }]); setName(''); }}>Add</button>
+      </div>
     </div>
   );
 }
@@ -59,7 +107,6 @@ function Targets({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void 
   const maint = s.maintenanceOverride ?? engine?.tdee ?? s.maintenanceStart;
   return (
     <div>
-      <SubHeader title="Targets" />
       <div className="card">
         <div className="small muted">Estimated maintenance</div>
         <div className="big-num num">{maint} kcal</div>
@@ -96,7 +143,6 @@ function Schedule({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void
   const lifts = order.filter((d) => ['school', 'upper', 'lower'].includes(s.schedule[d].slot)).length;
   return (
     <div>
-      <SubHeader title="Weekly schedule" />
       {b2b && <div className="card warn small">Two cardio days are back to back. Keep them apart (e.g. Friday and Sunday).</div>}
       {lifts > 5 && <div className="card warn small">More than 5 lift days planned.</div>}
       {order.map((d) => {
@@ -125,7 +171,6 @@ function Lifting({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void 
   const all = [...EXERCISES, ...custom].filter((e) => e.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <div>
-      <SubHeader title="Lifting" />
       <div className="card list">
         <Row label="Rest timer (seconds)" sub="Default 2:30"><NumInput value={s.restTimerSec} onChange={(v) => v !== '' && put({ restTimerSec: v })} /></Row>
         <div className="li"><div className="grow"><div className="small">Rotation start</div><div className="tiny muted">Week A = Day 1 + Day 2</div></div><input type="date" className="input" style={{ width: 160 }} value={s.rotationStart} onChange={(e) => put({ rotationStart: e.target.value })} /></div>
@@ -144,12 +189,11 @@ function Lifting({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void 
   );
 }
 
-function CoachSettings({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void }) {
+export function CoachSettings({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void }) {
   const [key, setKey] = useState(s.apiKey ?? '');
   const [show, setShow] = useState(false);
   return (
     <div>
-      <SubHeader title="AI coach" />
       <div className="card col">
         <div className="b">Mode A: Ask Claude (free)</div>
         <div className="small muted">No setup. The Coach tab copies a prompt for the Claude app and imports the answer.</div>
@@ -172,7 +216,6 @@ function DataSettings({ s }: { s: Settings }) {
   const [busy, setBusy] = useState(false);
   return (
     <div>
-      <SubHeader title="Backup" />
       <div className="card col">
         <div className="small">Everything lives on this phone. Export weekly so you never lose your history.</div>
         <div className="tiny muted">Last export: {s.lastExport ? new Date(s.lastExport).toLocaleString() : 'never'}</div>

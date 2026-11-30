@@ -12,5 +12,7 @@ node scripts/offline-test.mjs   # headless Chrome: service worker + airplane-mod
 node scripts/e2e.mjs            # headless Chrome: main flows
 ```
 
+Offline generic foods: `public/data/usda.json` is built from USDA FoodData Central SR Legacy + Foundation Foods (public domain) with `node scripts/build-usda.mjs <dir-with-unzipped-json>`.
+
 Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`.
 The Anthropic API key (optional) is entered in Settings and stored only in the phone's IndexedDB.

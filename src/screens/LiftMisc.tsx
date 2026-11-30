@@ -244,7 +244,7 @@ function IntervalTimer({ phases, extraMin }: { phases: Phase[]; extraMin: number
   return (
     <div className="card" style={{ borderColor: cur.work ? 'var(--accent)' : undefined }}>
       <div className="row between"><span className={`chip ${cur.work ? 'on' : ''}`}>{cur.work ? 'WORK' : 'EASY'}</span><span className="tiny muted">{i + 1}/{ps.length}</span></div>
-      <div className="center mt"><div className="b">{cur.label}</div><div className="timer">{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div><div className="small muted">{cur.detail}</div>{ps[i + 1] && <div className="tiny muted mt">Next: {ps[i + 1].label} ({ps[i + 1].detail})</div>}</div>
+      <div className="center mt"><div className="h" style={{ fontSize: 30, fontWeight: 700, color: cur.work ? 'var(--accent)' : 'var(--text)' }}>{cur.label.toUpperCase()}</div><div style={{ fontSize: 20, fontWeight: 600 }}>{cur.detail}</div><div className="timer" style={{ fontSize: 72 }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div>{ps[i + 1] && <div className="tiny muted mt">Next: {ps[i + 1].label} ({ps[i + 1].detail})</div>}</div>
       <div className="bar mt"><i style={{ width: `${(elapsed / total) * 100}%`, background: 'var(--carbs)' }} /></div>
       <div className="row mt">
         <button className="btn grow" onClick={() => { if (i > 0) { setI(i - 1); setLeft(ps[i - 1].sec); } }}><Icon name="left" size={18} /></button>

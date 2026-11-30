@@ -1,4 +1,4 @@
-import type { Food, MealTemplate, Unit } from '../types';
+import type { Food, Unit } from '../types';
 
 type F = [key: string, name: string, store: Food['store'], section: Food['section'], qty: number, unit: Unit, label: string, kcal: number, p: number, c: number, f: number, tags: string[], pkg?: [number, string], grams?: number];
 
@@ -41,11 +41,8 @@ const RAW: F[] = [
   ['rice', 'Jasmine rice, cooked', 'Publix', 'pantry', 1, 'cup', '1 cup cooked', 205, 4, 45, 0.5, ['rice'], [15, '2 lb bag (dry)'], 158],
   ['pasta', 'Pasta, cooked', 'Publix', 'pantry', 1, 'cup', '1 cup cooked', 200, 7, 40, 1, ['pasta'], [8, '1 lb box'], 140],
   ['granola', 'Granola (Kirkland)', 'Costco', 'pantry', 0.33, 'cup', '1/3 cup', 140, 3, 22, 5, ['granola'], [30, '35 oz bag'], 35],
-  ['kodiak-waffle', 'Kodiak Power Waffles', 'Costco', 'frozen', 2, 'piece', '2 waffles', 230, 12, 28, 8, ['waffle'], [8, '16-ct box'], 76],
-  ['eggo', 'Eggo frozen waffles', 'Publix', 'frozen', 2, 'piece', '2 waffles', 180, 4, 30, 6, ['waffle'], [5, '10-ct box'], 70],
-  ['kodiak-mix', 'Kodiak protein pancake mix', 'Costco', 'pantry', 0.5, 'cup', '1/2 cup dry', 190, 14, 30, 2, ['pancake'], [20, '4.5 lb box'], 53],
-  ['jd-burrito', 'Jimmy Dean breakfast burrito (sausage, egg, cheese)', 'Publix', 'frozen', 1, 'piece', '1 burrito', 310, 12, 31, 15, ['egg', 'pork-sausage-jd'], [4, '4-ct box'], 142],
-  ['hash-brown', 'Hash brown patty (frozen)', 'Publix', 'frozen', 1, 'piece', '1 patty', 140, 1, 14, 9, ['potato'], [10, '10-ct box'], 64],
+      ['kodiak-mix', 'Kodiak protein pancake mix', 'Costco', 'pantry', 0.5, 'cup', '1/2 cup dry', 190, 14, 30, 2, ['pancake'], [20, '4.5 lb box'], 53],
+    ['hash-brown', 'Hash brown patty (frozen)', 'Publix', 'frozen', 1, 'piece', '1 patty', 140, 1, 14, 9, ['potato'], [10, '10-ct box'], 64],
   ['pretzels', 'Pretzels', 'Costco', 'snacks', 1, 'oz', '1 oz (~17 twists)', 110, 3, 23, 1, ['snack'], [16, '16 oz bag'], 28],
   ['rice-cakes', 'Rice cakes', 'Publix', 'snacks', 2, 'piece', '2 cakes', 70, 1, 15, 0.5, ['snack'], [7, '14-ct sleeve'], 18],
   ['protein-bar', 'Protein bar (Kirkland)', 'Costco', 'snacks', 1, 'piece', '1 bar', 190, 21, 22, 7, ['bar'], [20, '20-ct box'], 60],
@@ -65,6 +62,31 @@ const RAW: F[] = [
   ['gatorade', 'Gatorade', 'Costco', 'drinks', 20, 'fl oz', '20 oz bottle', 140, 0, 36, 0, ['sports-drink'], [24, '24-pack'], 591],
   ['oj', 'Orange juice', 'Publix', 'drinks', 1, 'cup', '8 oz', 110, 2, 26, 0, [], [7, '52 oz'], 240],
   // produce
+  // ---- whole-food ingredients for the Recipe Book ----
+  ['potato', 'Potato (Yukon Gold)', 'Costco', 'produce', 1, 'piece', '1 medium (170 g)', 150, 4, 34, 0.2, ['potato'], [10, '5 lb bag'], 170],
+  ['bell-pepper', 'Bell pepper', 'Costco', 'produce', 1, 'piece', '1 medium', 30, 1, 7, 0.3, ['vegetable'], [6, '6-pack'], 120],
+  ['onion', 'Yellow onion', 'Publix', 'produce', 1, 'piece', '1 medium', 44, 1.2, 10, 0.1, ['vegetable'], [5, '3 lb bag'], 110],
+  ['garlic', 'Garlic', 'Publix', 'produce', 1, 'piece', '1 clove', 4, 0.2, 1, 0, ['vegetable'], [10, '1 head'], 3],
+  ['mushrooms', 'Mushrooms, sliced', 'Publix', 'produce', 1, 'cup', '1 cup', 15, 2.2, 2.3, 0.2, ['vegetable'], [3, '8 oz pack'], 70],
+  ['zucchini', 'Zucchini', 'Publix', 'produce', 1, 'piece', '1 medium', 33, 2.4, 6, 0.6, ['vegetable'], [1, 'each'], 196],
+  ['cucumber', 'Cucumber', 'Publix', 'produce', 1, 'cup', '1 cup sliced', 16, 0.7, 3.8, 0.1, ['vegetable'], [2, '1 cucumber'], 119],
+  ['lime', 'Lime', 'Publix', 'produce', 1, 'piece', '1 lime', 20, 0.5, 7, 0.1, ['fruit'], [1, 'each'], 67],
+  ['lemon', 'Lemon', 'Publix', 'produce', 1, 'piece', '1 lemon', 17, 0.6, 5, 0.2, ['fruit'], [1, 'each'], 58],
+  ['pineapple', 'Pineapple chunks', 'Costco', 'produce', 1, 'cup', '1 cup', 82, 0.9, 22, 0.2, ['fruit'], [4, '1 pineapple'], 165],
+  ['frozen-berries', 'Frozen mixed berries', 'Costco', 'frozen', 1, 'cup', '1 cup', 70, 1, 17, 0.5, ['fruit', 'berries'], [12, '4 lb bag'], 140],
+  ['chicken-thigh', 'Chicken thighs, boneless, cooked', 'Costco', 'meat', 4, 'oz', '4 oz cooked', 200, 28, 0, 9, ['chicken'], [16, '5 lb pack (raw)'], 112],
+  ['oat-flour', 'Oat flour', 'Publix', 'pantry', 0.25, 'cup', '1/4 cup (30 g)', 120, 4, 20, 2.5, ['flour'], [18, '18 oz bag'], 30],
+  ['flour', 'All-purpose flour', 'Publix', 'pantry', 0.25, 'cup', '1/4 cup (31 g)', 114, 3.2, 24, 0.3, ['flour'], [60, '5 lb bag'], 31],
+  ['baking-powder', 'Baking powder', 'Publix', 'pantry', 1, 'tbsp', '1 tsp', 2, 0, 1, 0, [], [100, '8 oz can'], 4],
+  ['cinnamon', 'Cinnamon', 'Publix', 'pantry', 1, 'tbsp', '1 tsp', 6, 0, 2, 0, [], [50, 'jar'], 3],
+  ['vanilla', 'Vanilla extract', 'Publix', 'pantry', 1, 'tbsp', '1 tsp', 12, 0, 0.5, 0, [], [24, '2 oz bottle'], 4],
+  ['maple', 'Maple syrup (pure)', 'Costco', 'pantry', 1, 'tbsp', '1 tbsp', 52, 0, 13, 0, [], [64, '32 oz jug'], 20],
+  ['pesto', 'Basil pesto', 'Costco', 'pantry', 2, 'tbsp', '2 tbsp', 160, 2, 2, 16, ['nuts'], [12, '22 oz jar'], 30],
+  ['parmesan', 'Parmesan, grated', 'Costco', 'dairy', 2, 'tbsp', '2 tbsp (10 g)', 42, 3.5, 0.5, 2.8, ['dairy', 'cheese'], [30, '10 oz tub'], 10],
+  ['feta', 'Feta, crumbled', 'Publix', 'dairy', 1, 'oz', '1/4 cup (28 g)', 75, 4, 1, 6, ['dairy', 'cheese'], [6, '6 oz tub'], 28],
+  ['almonds', 'Almonds', 'Costco', 'snacks', 1, 'oz', '1 oz (23 almonds)', 165, 6, 6, 14, ['nuts'], [48, '3 lb bag'], 28],
+  ['corn-tortilla', 'Corn tortilla', 'Publix', 'bread', 1, 'piece', '1 small (6 in)', 57, 1.5, 12, 0.7, ['bread'], [30, '30-ct'], 26],
+  ['soy-sauce', 'Soy sauce (low sodium)', 'Publix', 'pantry', 1, 'tbsp', '1 tbsp', 10, 1, 1, 0, [], [32, '15 oz bottle'], 16],
   ['banana', 'Banana', 'Costco', 'produce', 1, 'piece', '1 medium', 105, 1.3, 27, 0.4, ['fruit'], [7, '3 lb bunch'], 118],
   ['blueberries', 'Blueberries', 'Costco', 'produce', 1, 'cup', '1 cup', 85, 1, 21, 0.5, ['fruit', 'berries'], [3.5, '18 oz pack'], 148],
   ['strawberries', 'Strawberries', 'Costco', 'produce', 1, 'cup', '1 cup sliced', 50, 1, 12, 0.5, ['fruit', 'berries'], [8, '2 lb pack'], 166],
@@ -76,79 +98,11 @@ const RAW: F[] = [
   ['tomato', 'Tomato', 'Publix', 'produce', 1, 'piece', '1 medium', 22, 1, 5, 0, ['tomato', 'vegetable'], [1, 'each'], 123],
 ];
 
+const NOVA4 = new Set(['protein-bar', 'gatorade', 'jd-sausage', 'pretzels', 'rice-cakes', 'choc-milk', 'beef-jerky']);
 export const SEED_FOODS: Food[] = RAW.map(([key, name, store, section, qty, unit, label, kcal, p, c, f, tags, pkg, grams]) => ({
-  key, name, store, section, serving: { qty, unit, label, grams }, macros: { kcal, p, c, f }, tags,
+  key, name, store, section, serving: { qty, unit, label, grams }, macros: { kcal, p, c, f }, tags, source: 'seed' as const, nova: NOVA4.has(key) ? 4 : undefined,
   pkg: pkg ? { qty: pkg[0], label: pkg[1] } : undefined,
 }));
-
-const T = (id: string, meal: MealTemplate['meal'], name: string, items: [string, number][], tags: string[] = [], extra: Partial<MealTemplate> = {}): MealTemplate =>
-  ({ id, meal, name, items: items.map(([food, servings]) => ({ food, servings })), tags, ...extra });
-
-export const MEAL_TEMPLATES: MealTemplate[] = [
-  // ---------- breakfasts ----------
-  T('b-scramble-toast', 'breakfast', 'Scrambled eggs + toast', [['egg', 3], ['egg-whites', 3], ['dkb', 2], ['butter', 0.5]], ['eggs'], { prep: '8 min' }),
-  T('b-sausage-scramble', 'breakfast', 'Egg + egg white scramble with sausage', [['egg', 2], ['egg-whites', 4], ['jd-sausage', 1], ['dkb', 1]], ['eggs'], { prep: '10 min' }),
-  T('b-parfait', 'breakfast', 'Greek yogurt parfait', [['greek-yogurt', 1.25], ['granola', 1], ['blueberries', 0.75], ['honey', 0.5]], ['yogurt'], { prep: '2 min' }),
-  T('b-bagel-egg', 'breakfast', 'Bagel egg and cheese sandwich', [['bagel', 1], ['egg', 2], ['egg-whites', 2], ['cheese-slice', 1]], ['eggs', 'bagel'], { prep: '7 min' }),
-  T('b-bagel-shake', 'breakfast', 'Bagel + cream cheese + protein shake', [['bagel', 1], ['cream-cheese', 1.5], ['fairlife-shake', 1]], ['bagel', 'fast'], { prep: '3 min' }),
-  T('b-kodiak-eggs', 'breakfast', 'Kodiak waffles + eggs + berries', [['kodiak-waffle', 1], ['egg', 2], ['egg-whites', 2], ['strawberries', 1]], ['waffles', 'eggs'], { prep: '6 min' }),
-  T('b-eggo-pb', 'breakfast', 'Eggo waffles with PB + Fairlife milk', [['eggo', 1], ['pb', 0.5], ['fairlife-milk', 2]], ['waffles', 'fast'], { prep: '4 min' }),
-  T('b-jd-burritos', 'breakfast', 'Jimmy Dean burrito + Oikos Pro', [['jd-burrito', 1], ['oikos-pro', 1]], ['fast'], { prep: '3 min' }),
-  T('b-tacos', 'breakfast', 'Breakfast tacos (eggs, cheese, salsa)', [['tortilla-cb', 2], ['egg', 3], ['egg-whites', 2], ['shred-cheese', 0.5], ['salsa', 1]], ['eggs'], { prep: '8 min' }),
-  T('b-muffin-sandwich', 'breakfast', 'Sausage egg & cheese English muffins', [['english-muffin', 2], ['egg', 2], ['jd-sausage', 1], ['cheese-slice', 1]], ['eggs'], { prep: '10 min' }),
-  T('b-cottage-toast', 'breakfast', 'Cottage cheese + berries + PB toast', [['cottage', 2], ['blueberries', 0.5], ['dkb', 1], ['pb', 0.5]], ['fast'], { prep: '3 min' }),
-  T('b-kodiak-pancakes', 'breakfast', 'Protein pancakes + eggs', [['kodiak-mix', 1], ['egg', 2], ['strawberries', 1], ['honey', 0.5]], ['pancakes', 'eggs'], { prep: '12 min' }),
-  T('b-omelet-bagel', 'breakfast', 'Egg white omelet with cheese + bagel', [['egg-whites', 6], ['egg', 1], ['shred-cheese', 0.5], ['bagel', 1]], ['eggs', 'bagel'], { prep: '10 min' }),
-  T('b-oikos-toast', 'breakfast', 'Oikos Pro + banana + PB toast', [['oikos-pro', 1], ['banana', 1], ['dkb', 1], ['pb', 0.5]], ['yogurt', 'fast'], { prep: '3 min' }),
-  T('b-french-toast', 'breakfast', 'French toast + egg whites', [['dkb', 2], ['egg', 2], ['egg-whites', 4], ['honey', 0.5]], ['toast', 'eggs'], { prep: '12 min' }),
-  T('b-grab-go', 'breakfast', 'Grab-and-go: hard-boiled eggs + Oikos + banana', [['egg', 3], ['oikos-pro', 1], ['banana', 1]], ['eggs', 'fast'], { prep: '1 min (eggs prepped Sunday)' }),
-  T('b-steak-eggs', 'breakfast', 'Steak and eggs + toast', [['sirloin', 1], ['egg', 2], ['dkb', 1]], ['eggs', 'weekend'], { prep: '15 min' }),
-  T('b-quesadilla', 'breakfast', 'Breakfast quesadilla (egg, sausage, cheese)', [['tortilla', 1], ['egg', 2], ['egg-whites', 2], ['jd-sausage', 0.5], ['shred-cheese', 0.5]], ['eggs'], { prep: '10 min' }),
-  T('b-shake-bagel-pb', 'breakfast', 'Protein shake + bagel with PB', [['fairlife-shake', 1], ['bagel', 1], ['pb', 0.5]], ['bagel', 'fast'], { prep: '2 min' }),
-  T('b-yogurt-bowl', 'breakfast', 'Protein yogurt bowl (yogurt + whey + granola + banana)', [['greek-yogurt', 1], ['protein-powder', 0.5], ['granola', 1], ['banana', 0.5]], ['yogurt'], { prep: '3 min' }),
-  T('b-eggs-hashbrown', 'breakfast', 'Eggs, hash brown and sausage', [['egg', 3], ['egg-whites', 2], ['hash-brown', 1], ['jd-sausage', 1]], ['eggs', 'weekend'], { prep: '12 min' }),
-  T('b-waffle-sandwich', 'breakfast', 'Kodiak waffle sausage sandwich', [['kodiak-waffle', 1], ['egg', 1], ['egg-whites', 2], ['jd-sausage', 1]], ['waffles', 'eggs'], { prep: '8 min' }),
-  // ---------- lunches (packable) ----------
-  T('l-chicken-rice', 'lunch', 'Teriyaki chicken rice bowl', [['chicken-breast', 1.5], ['rice', 1.25], ['broccoli', 1], ['teriyaki', 2]], ['chicken', 'bowl'], { packable: true }),
-  T('l-beef-burrito-bowl', 'lunch', 'Beef burrito bowl', [['ground-beef', 1.5], ['rice', 1], ['black-beans', 1], ['salsa', 2], ['shred-cheese', 1]], ['beef', 'bowl'], { packable: true }),
-  T('l-turkey-taco-bowl', 'lunch', 'Ground turkey taco bowl', [['ground-turkey', 1.5], ['rice', 1], ['shred-cheese', 1], ['salsa', 2], ['lettuce', 1]], ['turkey', 'bowl'], { packable: true }),
-  T('l-chicken-wrap', 'lunch', 'Chicken and cheese wrap', [['tortilla', 1], ['rotisserie', 1.25], ['shred-cheese', 1], ['lettuce', 1], ['ranch', 0.5]], ['chicken', 'wrap'], { packable: true }),
-  T('l-rotisserie-sandwich', 'lunch', 'Rotisserie chicken sandwich', [['dkb', 2], ['rotisserie', 1.25], ['cheese-slice', 1], ['lettuce', 0.5], ['mayo', 1]], ['chicken', 'sandwich'], { packable: true }),
-  T('l-chicken-pasta', 'lunch', 'Chicken marinara pasta', [['pasta', 1.5], ['chicken-breast', 1.25], ['marinara', 1], ['mozz', 1]], ['chicken', 'pasta'], { packable: true }),
-  T('l-meat-sauce', 'lunch', 'Pasta with beef meat sauce', [['pasta', 1.5], ['ground-beef', 1.25], ['marinara', 1]], ['beef', 'pasta'], { packable: true }),
-  T('l-salmon-bowl', 'lunch', 'Salmon avocado rice bowl', [['salmon', 1], ['rice', 1], ['avocado', 1], ['teriyaki', 1]], ['salmon', 'bowl'], { packable: true }),
-  T('l-egg-salad', 'lunch', 'Egg salad sandwich + yogurt', [['dkb', 2], ['egg', 3], ['mayo', 1], ['oikos-pro', 1]], ['eggs', 'sandwich'], { packable: true }),
-  T('l-pbj-shake', 'lunch', 'Double PB&J + protein shake', [['dkb', 2], ['pb', 1], ['jelly', 1], ['fairlife-shake', 1]], ['sandwich', 'fast'], { packable: true }),
-  T('l-bbq-wrap', 'lunch', 'BBQ chicken wrap', [['tortilla', 1], ['chicken-breast', 1.25], ['bbq', 1], ['shred-cheese', 1]], ['chicken', 'wrap'], { packable: true }),
-  T('l-steak-bowl', 'lunch', 'Steak burrito bowl', [['sirloin', 1.25], ['rice', 1], ['black-beans', 1], ['salsa', 2], ['shred-cheese', 0.5]], ['beef', 'bowl'], { packable: true }),
-  T('l-chicken-quesadilla', 'lunch', 'Chicken quesadillas', [['tortilla', 1.5], ['rotisserie', 1.25], ['shred-cheese', 1], ['salsa', 2]], ['chicken'], { packable: true }),
-  T('l-beef-wrap', 'lunch', 'Beef and cheese wraps', [['tortilla', 1], ['ground-beef', 1.25], ['shred-cheese', 1], ['salsa', 1], ['lettuce', 1]], ['beef', 'wrap'], { packable: true }),
-  T('l-just-bare', 'lunch', 'Crispy chicken bites + rice + broccoli', [['just-bare', 2], ['rice-cup', 1], ['broccoli', 1]], ['chicken', 'bowl'], { packable: true }),
-  T('l-turkey-pasta', 'lunch', 'Turkey meat sauce pasta', [['pasta', 1.5], ['ground-turkey', 1.25], ['marinara', 1], ['mozz', 0.5]], ['turkey', 'pasta'], { packable: true }),
-  T('l-caesar-wrap', 'lunch', 'Chicken Caesar wrap', [['tortilla', 1], ['chicken-breast', 1.25], ['lettuce', 1.5], ['caesar', 0.5], ['mozz', 0.5]], ['chicken', 'wrap'], { packable: true }),
-  T('l-teriyaki-beef', 'lunch', 'Teriyaki beef and broccoli rice', [['ground-beef', 1.5], ['rice', 1.25], ['broccoli', 1], ['teriyaki', 2]], ['beef', 'bowl'], { packable: true }),
-  T('l-chicken-sweet-potato', 'lunch', 'Chicken, sweet potato and broccoli box', [['chicken-breast', 1.5], ['sweet-potato', 1.5], ['broccoli', 1], ['bbq', 0.5]], ['chicken'], { packable: true }),
-  T('l-sliders', 'lunch', 'Hawaiian roll chicken sliders', [['hawaiian-roll', 3], ['rotisserie', 1.25], ['cheese-slice', 1], ['bbq', 0.5]], ['chicken', 'sandwich'], { packable: true }),
-  T('l-chicken-bagel', 'lunch', 'Chicken bagel sandwich', [['bagel', 1], ['rotisserie', 1], ['cheese-slice', 1], ['lettuce', 0.5]], ['chicken', 'sandwich'], { packable: true }),
-  T('l-turkey-burger-bowl', 'lunch', 'Turkey burger rice bowl', [['ground-turkey', 1.5], ['rice-cup', 1], ['cheese-slice', 1], ['bbq', 0.5]], ['turkey', 'bowl'], { packable: true }),
-  T('l-egg-wrap', 'lunch', 'Egg and cheese wrap + yogurt', [['tortilla', 1], ['egg', 3], ['shred-cheese', 0.5], ['salsa', 1], ['oikos-pro', 1]], ['eggs', 'wrap'], { packable: true }),
-  // ---------- snacks ----------
-  T('s-oikos-banana', 'snack', 'Oikos Pro + banana', [['oikos-pro', 1], ['banana', 1]], ['yogurt']),
-  T('s-cheese-apple', 'snack', 'String cheese x2 + apple', [['string-cheese', 2], ['apple', 1]], []),
-  T('s-shake', 'snack', 'Fairlife protein shake', [['fairlife-shake', 1]], ['fast']),
-  T('s-bar', 'snack', 'Protein bar', [['protein-bar', 1]], ['fast']),
-  T('s-pbj', 'snack', 'PB&J sandwich', [['dkb', 2], ['pb', 0.5], ['jelly', 1]], ['carbs'], { preWorkout: true }),
-  T('s-chocmilk-banana', 'snack', 'Chocolate milk + banana', [['fairlife-choc', 1.5], ['banana', 1]], ['carbs'], { preWorkout: true }),
-  T('s-pretzel-cheese', 'snack', 'Pretzels + string cheese', [['pretzels', 1.5], ['string-cheese', 1]], ['carbs'], { preWorkout: true }),
-  T('s-yogurt-granola', 'snack', 'Greek yogurt + granola', [['greek-yogurt', 1], ['granola', 1]], ['yogurt']),
-  T('s-bagel-honey', 'snack', 'Bagel with honey', [['bagel', 1], ['honey', 1]], ['carbs'], { preWorkout: true }),
-  T('s-cottage-berries', 'snack', 'Cottage cheese + berries', [['cottage', 2], ['strawberries', 1]], []),
-  T('s-jerky-apple', 'snack', 'Beef jerky + apple', [['beef-jerky', 2], ['apple', 1]], []),
-  T('s-eggs-pretzels', 'snack', 'Hard-boiled eggs + pretzels', [['egg', 2], ['pretzels', 1]], ['eggs']),
-  T('s-whey-milk', 'snack', 'Whey shake with Fairlife milk', [['protein-powder', 1], ['fairlife-milk', 1.5]], ['fast']),
-  T('s-ricecake-pb', 'snack', 'Rice cakes + PB + banana', [['rice-cakes', 1], ['pb', 0.5], ['banana', 1]], ['carbs'], { preWorkout: true }),
-  T('s-gatorade-pretzels', 'snack', 'Gatorade + pretzels', [['gatorade', 1], ['pretzels', 1]], ['carbs'], { preWorkout: true }),
-];
 
 export const DEFAULT_DISLIKES = ['deli meat', 'sliced turkey', 'turkey breast slices', 'ham', 'salami', 'bologna', 'pepperoni', 'prosciutto', 'spinach', 'shrimp', 'tuna', 'tilapia', 'cod', 'crab', 'lobster', 'scallop', 'clam', 'oyster', 'mussel', 'chicken sausage', 'turkey sausage', 'oatmeal', 'oats', 'sardine', 'anchovy', 'mahi', 'swordfish', 'catfish', 'trout', 'halibut', 'squid', 'calamari', 'eel'];
 export const DEFAULT_LIKES = ['eggs', 'egg whites', 'greek yogurt', 'parfait', 'bagel', 'toast', 'waffles', 'chicken', 'beef', 'ground turkey', 'salmon', 'jimmy dean original sausage', 'sandwiches', 'wraps', 'rice bowls', 'pasta bowls'];
@@ -165,4 +119,12 @@ export function isDisliked(text: string, tags: string[] = [], dislikes: string[]
   if (/\b(fish|seafood|sushi grade tuna)\b/.test(t) && !/salmon/.test(t)) return 'seafood (only salmon)';
   if (/\bsausage\b/.test(t) && !/jimmy dean/.test(t)) return 'sausage that is not Jimmy Dean Original';
   return null;
+}
+
+/** Ultra-processed convenience foods the app should never SUGGEST (logging them is always fine). */
+const UPF = ['eggo', 'toaster waffle', 'frozen waffle', 'pop-tart', 'pop tart', 'toaster pastr', 'sugary cereal', 'frosted', 'froot loops', 'lucky charms', 'cap\'n crunch', 'frozen breakfast sandwich', 'breakfast burrito (frozen)', 'candy', 'chips', 'doritos', 'cheetos', 'soda', 'coke', 'pepsi', 'sprite', 'mountain dew', 'energy drink', 'red bull', 'monster', 'pre-workout', 'preworkout', 'donut', 'doughnut', 'hot pocket', 'lunchable', 'ramen noodles'];
+export function isUltraProcessed(text: string, nova?: number): string | null {
+  if (nova === 4) return 'ultra-processed (NOVA 4)';
+  const t = text.toLowerCase();
+  return UPF.find((k) => t.includes(k)) ?? null;
 }

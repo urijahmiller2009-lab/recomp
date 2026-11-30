@@ -1,10 +1,11 @@
 import { db, getKV, setKV } from '../db';
-import type { Session, ExerciseLog, Readiness, Settings, Target, ISODate, ExerciseDef, SetLog } from '../types';
+import type { Session, ExerciseLog, Readiness, Settings, Target, ISODate, ExerciseDef, SetLog, Template } from '../types';
 import { EX_BY_ID, findExercise, splitPlan, SPLIT_BASE } from '../data/exercises';
-import { nextTarget, defaultStep, comebackActive, comebackWeight, detectPR, bestE1rm, e1rm, suggestLighterWeek, type NextTarget } from './progression';
+import { parsePct, pctWeight, nextTarget, defaultStep, comebackActive, comebackWeight, detectPR, bestE1rm, e1rm, suggestLighterWeek, type NextTarget } from './progression';
 import { exerciseHistory } from './analysis';
 import { recoveryZone } from './whoop';
-import { weekIndex, type Ctx } from './schedule';
+import { type Ctx } from './schedule';
+import { today as todayISO } from './dates';
 
 export async function customExercises(): Promise<ExerciseDef[]> { return db.customExercises.toArray(); }
 export async function getSubs(): Promise<Record<string, string>> { return getKV('subs', {}); }
@@ -34,17 +35,18 @@ export function readinessAdvice(r?: Readiness): { level: 'low' | 'caution' | 'ok
 /** Build a split session from the plan (+ add-ons), applying stored substitutes. */
 export async function buildSplitSession(ctx: Ctx, date: ISODate, splitDay: 1 | 2 | 3 | 4, readiness: Readiness | undefined, lighter: boolean): Promise<Session> {
   const subs = await getSubs();
-  const coreIndex = weekIndex(ctx, date) * 2 + (splitDay % 2 === 1 ? 0 : 1);
-  const plan = splitPlan(splitDay, coreIndex);
+  const plan = splitPlan(splitDay);
   const custom = await customExercises();
   const exercises: ExerciseLog[] = plan.map((p) => {
     const actual = subs[p.exId] ?? p.exId;
     const def = findExercise(actual, custom);
     const n = lighter ? 1 : p.sets;
-    return { exId: def.id, name: def.name, plannedExId: p.exId, sets: Array.from({ length: n }, () => ({ w: 0, r: 0, done: false })) };
+    const name = actual === p.exId && p.name ? p.name : def.name;
+    return { exId: def.id, name, plannedExId: p.exId, reps: p.reps, note: p.note, addon: p.addon, sets: Array.from({ length: n }, () => ({ w: 0, r: 0, done: false })) };
   });
   await prefillWeights(exercises, ctx.settings, date);
-  return { date, kind: 'split', splitDay, name: SPLIT_BASE[splitDay].name, category: splitDay % 2 ? 'upper' : 'lower', status: 'in-progress', relation: 'planned', exercises, readiness, startedAt: Date.now(), lighter };
+  void ctx;
+  return { date, kind: 'split', splitDay, name: SPLIT_BASE[splitDay].title, category: splitDay % 2 ? 'upper' : 'lower', status: 'in-progress', relation: 'planned', exercises, readiness, startedAt: Date.now(), lighter };
 }
 
 /** Fill each set's weight with the next-time target (or last weight). */
@@ -140,4 +142,35 @@ export async function exerciseNames(): Promise<string[]> {
   const custom = await customExercises();
   const logged = (await db.sessions.toArray()).flatMap((s) => s.exercises.map((e) => e.name));
   return [...new Set([...logged, ...custom.map((c) => c.name), ...Object.values(EX_BY_ID).map((e) => e.name)])].sort();
+}
+
+export async function fromTemplate(t: Template, lighter = false, date?: ISODate): Promise<ExerciseLog[]> {
+  const custom = await db.customExercises.toArray();
+  const maxes = await db.maxes.toArray();
+  const out = t.exercises.map((x) => {
+    const pct = parsePct(x.reps);
+    const e = emptyExercise(x.name, custom, lighter ? 1 : pct?.sets ?? x.sets);
+    e.exId = x.exId || e.exId; e.group = x.group; e.reps = pct ? `${pct.reps}` : x.reps;
+    if (pct) { e.pctNote = x.reps; const m = maxes.find((mm) => mm.exId === e.exId); e.sets.forEach((s) => { s.r = pct.reps; if (pct.pct && m) s.w = pctWeight(m.current, pct.pct); }); }
+    return e;
+  });
+  const settings = (await db.settings.get('main'))!;
+  await prefillWeights(out.filter((e) => !e.pctNote), settings, date ?? todayISO());
+  return out;
+}
+
+export async function defaultSchoolTemplate(): Promise<Template | undefined> {
+  const id = await getKV<number | null>('defaultSchoolTpl', null);
+  const all = await db.templates.where('kind').equals('school').toArray();
+  return all.find((t) => t.id === id) ?? all[all.length - 1];
+}
+
+/** The prebuilt (unsaved) session for a date's lift slot. */
+export async function buildDraft(ctx: Ctx, date: ISODate, slot: string, splitDay?: 1 | 2 | 3 | 4): Promise<Session | null> {
+  if ((slot === 'upper' || slot === 'lower') && splitDay) return buildSplitSession(ctx, date, splitDay, undefined, false);
+  if (slot === 'school') {
+    const t = await defaultSchoolTemplate();
+    return { date, kind: 'school', name: t?.name ?? 'School lift', status: 'in-progress', relation: 'planned', exercises: t ? await fromTemplate(t, false, date) : [], startedAt: Date.now() };
+  }
+  return null;
 }

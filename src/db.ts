@@ -3,6 +3,7 @@ import type {
   Settings, KV, CalEvent, DayOverride, Session, SlotResolution, Target, MaxRecord, TrackedMax, PR, Template,
   Food, DiaryEntry, MealRating, SavedMeal, WeekPlan, SwapLog, PantryItem, GroceryCheck, WeighIn, Measurement,
   Photo, WeeklyCheckin, MacroChange, WaterLog, CoachMsg, CustomExercise,
+  Recipe, WaterEntry, SuppLog, DayCheck, GroceryItem, RecipePlan, UsdaFood,
 } from './types';
 import { DEFAULT_SCHEDULE, PRELOADED_EVENTS } from './data/schedule';
 import { SEED_FOODS, DEFAULT_DISLIKES, DEFAULT_LIKES } from './data/foods';
@@ -35,6 +36,13 @@ export class RecompDB extends Dexie {
   macroChanges!: Table<MacroChange, number>;
   water!: Table<WaterLog, string>;
   coach!: Table<CoachMsg, number>;
+  recipes!: Table<Recipe, string>;
+  waterLog!: Table<WaterEntry, number>;
+  suppLog!: Table<SuppLog, string>;
+  dayChecks!: Table<DayCheck, string>;
+  groceryItems!: Table<GroceryItem, number>;
+  recipePlans!: Table<RecipePlan, string>;
+  usda!: Table<UsdaFood, number>;
 
   constructor() {
     super('recomp');
@@ -47,6 +55,19 @@ export class RecompDB extends Dexie {
       pantry: '++id, name', groceryChecks: 'key', weighIns: 'date', measurements: 'date', photos: '++id, date',
       checkins: 'weekStart', macroChanges: '++id, date', water: 'date', coach: '++id, ts',
     });
+    // v2: recipe book, water entries, supplements, streak day checks, grocery items, offline USDA foods.
+    this.version(2).stores({
+      recipes: 'id', waterLog: '++id, date', suppLog: 'key, date', dayChecks: 'date',
+      groceryItems: '++id, weekStart', recipePlans: 'weekStart', usda: '++id, n',
+    }).upgrade(async (tx) => {
+      // keep existing water totals as single entries
+      const old = await tx.table('water').toArray();
+      for (const w of old) if (w.oz > 0) await tx.table('waterLog').add({ date: w.date, oz: w.oz, ts: new Date(w.date + 'T12:00:00').getTime() });
+      // remove frozen waffles / frozen breakfast burritos from the seeded library (diary entries keep their own macros)
+      await tx.table('foods').where('key').anyOf(['eggo', 'kodiak-waffle', 'jd-burrito']).delete();
+      const st = await tx.table('settings').get('main');
+      if (st && st.waterGoal === 90) await tx.table('settings').put({ ...st, waterGoal: 80 });
+    });
   }
 }
 
@@ -58,7 +79,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fatTarget: 80,
   maintenanceStart: 3100, maintenanceOverride: null,
   calorieAdjust: 0, guardrailBoost: 175, floor: 2500,
-  waterGoal: 90, waterGoalPractice: 100,
+  waterGoal: 80, waterGoalPractice: 100,
   restTimerSec: 150,
   weightSteps: {},
   schedule: DEFAULT_SCHEDULE,
@@ -71,7 +92,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 export async function seed() {
-  await db.transaction('rw', [db.settings, db.foods, db.events, db.maxes, db.maxHistory, db.pantry, db.kv], async () => {
+  await db.transaction('rw', [db.settings, db.foods, db.events, db.maxes, db.maxHistory, db.pantry, db.kv, db.savedMeals], async () => {
     const s = await db.settings.get('main');
     if (!s) await db.settings.put(DEFAULT_SETTINGS);
     else {
@@ -96,6 +117,14 @@ export async function seed() {
         await db.pantry.bulkAdd(['Peanut butter', 'Strawberry jelly', 'Honey', 'Olive oil', 'Teriyaki sauce', 'BBQ sauce', 'Salsa', 'Mayo (light)', 'Butter'].map((name) => ({ name, have: true })));
       }
       await db.kv.put({ key: 'seedVersion', value: 1 });
+    }
+    const v = (await db.kv.get('seedVersion'))?.value ?? 1;
+    if (v < 2) {
+      // new whole-food ingredients for the Recipe Book
+      const have = new Set((await db.foods.toArray()).map((f) => f.key).filter(Boolean));
+      const add = SEED_FOODS.filter((f) => f.key && !have.has(f.key));
+      if (add.length) await db.foods.bulkAdd(add.map((f) => ({ ...f, source: 'seed' as const })));
+      await db.kv.put({ key: 'seedVersion', value: 2 });
     }
   });
 }

@@ -56,3 +56,47 @@ describe('missed + moves', () => {
     expect(mv.target).not.toBe('2026-12-11');
   });
 });
+
+import { SPLIT_PLANS, splitPlan } from '../data/exercises';
+import { weekStart, weekDates, addDays as add } from './dates';
+
+describe('prebuilt schedule', () => {
+  it('every date for the next 8 weeks has a session or a rest/event day, and the rotation alternates', () => {
+    const c = ctx('2026-11-29');
+    const dates = Array.from({ length: 56 }, (_, i) => add('2026-11-30', i));
+    const p = buildPlans(c, dates);
+    for (const d of dates) expect(p[d]).toBeTruthy();
+    const uppers = dates.filter((d) => p[d].slot === 'upper').map((d) => p[d].splitDay);
+    const lowers = dates.filter((d) => p[d].slot === 'lower').map((d) => p[d].splitDay);
+    uppers.forEach((x, i) => expect(x).toBe(i % 2 ? 3 : 1));
+    lowers.forEach((x, i) => expect(x).toBe(i % 2 ? 4 : 2));
+    expect(p['2026-12-07'].slot).toBe('school'); // Mon
+    expect(p['2026-12-18'].cardio?.slot).toBe('cardio1'); // Fri
+    expect(p['2026-12-20'].cardio?.slot).toBe('cardio2'); // Sun
+  });
+  it('a missed split day stays next in line for future dates', () => {
+    const c = ctx('2026-12-02', [], { resolutions: [{ date: '2026-12-01', status: 'skipped' }] });
+    const p = buildPlans(c, ['2026-12-08']);
+    expect(p['2026-12-08'].splitDay).toBe(1);
+  });
+  it('a replaced split day stays next in line', () => {
+    const custom: Session = { date: '2026-12-01', kind: 'custom', relation: 'replaced', name: 'Crunch with Dad', status: 'done', exercises: [] };
+    const p = buildPlans(ctx('2026-12-02', [custom]), ['2026-12-01', '2026-12-08']);
+    expect(p['2026-12-01'].status).toBe('replaced');
+    expect(p['2026-12-08'].splitDay).toBe(1);
+  });
+  it('weeks start on Monday', () => {
+    expect(weekStart('2026-11-29')).toBe('2026-11-23'); // Sunday -> previous Monday
+    expect(weekStart('2026-11-30')).toBe('2026-11-30');
+    expect(weekDates('2026-12-03')[0]).toBe('2026-11-30');
+    expect(weekDates('2026-12-03')[6]).toBe('2026-12-06');
+  });
+  it('split plans match the prescribed exercises, sets and reps', () => {
+    const fmt = (d: 1 | 2 | 3 | 4) => splitPlan(d).map((x) => `${x.exId}:${x.sets}x${x.reps}${x.note ? ' ' + x.note : ''}`);
+    expect(fmt(1)).toEqual(['plate-chest-press:2x7-10', 'incline-press:2x7-10', 'upper-chest-fly:2x7-10', 'mid-chest-fly:2x7-10', 'pull-up:2x7-10', 'sa-pulldown:2x7-10 each arm', 'lying-lat-pullover:2x7-10', 'lateral-raise:5x7-10', 'incline-tri-pushdown:2x7-10', 'cable-curl:2x7-10', 'hanging-leg-raise:3x10-15']);
+    expect(fmt(3)).toEqual(['lat-row:2x7-10', 'pull-up:2x7-10', 'sa-pulldown:2x7-10 each arm', 'sa-low-row:2x7-10 each arm', 'incline-press:2x7-10', 'lateral-raise:5x7-10', 'cable-y-raise:2x7-10', 'reverse-fly:2x7-10', 'incline-db-curl:2x7-10', 'rope-pushdown:2x7-10', 'ab-wheel:3x8-12']);
+    expect(fmt(2)).toEqual(['hack-squat:2x7-10', 'hack-sissy:2x7-10', 'bulgarian:2x7-10 each leg', 'seated-ham-curl:2x7-10', 'hack-calf:2x7-10', 'lateral-raise:5x7-10', 'cable-curl:2x7-10', 'rope-pushdown:2x7-10', 'cable-crunch:3x10-15']);
+    expect(fmt(4)).toEqual(['leg-extension:2x7-10', 'leg-press-heels:2x7-10', 'deficit-rdl:2x7-10', 'ghr-back-ext:2x7-10', 'db-stretch-fly:2x7-10', 'cable-front-raise:2x7-10', 'lateral-raise:5x7-10', 'oh-tri-ext:2x7-10', 'cable-curl:2x7-10', 'hanging-leg-raise:3x10-15 (ab wheel 8-12)']);
+    expect(Object.keys(SPLIT_PLANS)).toHaveLength(4);
+  });
+});

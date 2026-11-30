@@ -55,6 +55,7 @@ export interface ExerciseLog {
   sets: SetLog[];
   group?: string; // superset group letter
   pctNote?: string; // e.g. "5 x 3 @ 75%"
+  reps?: string; note?: string; addon?: boolean; // prescription, e.g. '7-10', 'each arm'
 }
 export type SessionKind = 'split' | 'school' | 'custom' | 'cardio';
 export interface Readiness {
@@ -114,11 +115,15 @@ export interface Food {
   pkg?: { qty: number; label: string }; // package size in servings, e.g. 18 eggs
   recipe?: { ingredients: { foodId: number; servings: number }[]; servings: number };
   custom?: boolean; favorite?: boolean;
+  source?: 'seed' | 'usda' | 'off' | 'custom';
+  nova?: number; // NOVA processing group 1-4 (4 = ultra-processed)
+  ingredients?: string; allergens?: string;
 }
 export interface DiaryEntry {
   id?: number; date: ISODate; meal: Meal;
   foodId?: number; name: string; servings: number; macros: Macros; // totals
   quick?: boolean; templateId?: string; planned?: boolean; ts: number;
+  recipeId?: string; amountLabel?: string; // e.g. "2 eggs"
 }
 export interface MealRating { id?: number; date: ISODate; key: string; name: string; rating: number; tags: string[] }
 export interface SavedMeal { id?: number; name: string; items: { foodId: number; servings: number }[] }
@@ -163,6 +168,7 @@ export interface Settings {
   heightIn: number; goalWeightLo: number; goalWeightHi: number;
   waistTarget: [number, number]; ratioTarget: [number, number];
   lastExport?: number;
+  momPhone?: string; usdaApiKey?: string; lastTab?: string;
   lastOpenDate?: ISODate;
   onboarded?: boolean;
 }
@@ -171,3 +177,28 @@ export interface WaterLog { date: ISODate; oz: number }
 export interface CoachMsg { id?: number; ts: number; role: 'user' | 'assistant'; text: string; json?: any }
 export interface CustomExercise extends ExerciseDef {}
 export interface KV { key: string; value: any }
+
+// ---------- v2: recipes, water, supplements, streaks ----------
+export type RecipeTag = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Pre-practice' | 'Post-lift' | 'Meal-prep friendly' | 'Under 10 min' | 'Packable for school';
+export interface RecipeIngredient {
+  food: string; // seed food key (data/foods.ts) or free text when foodId is set
+  foodId?: number; // user-recipe ingredient from the food database
+  servings: number; // number of that food's servings for the WHOLE recipe
+  amount: string; // display amount for the whole recipe, US units: "4 large eggs"
+  grams?: number; // whole recipe
+}
+export interface Recipe {
+  id: string; name: string; tags: RecipeTag[];
+  servings: number; servingSize: string; // "1 serving = 1 bowl, about 450 g"
+  prepMin: number; cookMin: number;
+  ingredients: RecipeIngredient[];
+  steps: string[]; storage: string; summary?: string;
+  custom?: boolean; macros?: Macros; // macros per serving (computed for custom)
+}
+export interface WaterEntry { id?: number; date: ISODate; oz: number; ts: number }
+export interface SuppItem { id: string; name: string; kind: 'med' | 'supp'; when: 'daily' | 'needProtein' | 'practiceCardio' | 'optional'; note?: string; dose?: string; on: boolean }
+export interface SuppLog { key: string; date: ISODate; itemId: string; takenAt: number }
+export interface DayCheck { date: ISODate; restDone?: boolean; practiceDone?: boolean; sick?: boolean }
+export interface GroceryItem { id?: number; weekStart: ISODate; name: string; amount?: string; store?: string; section?: string; foodKey?: string; servings?: number }
+export interface RecipePlan { weekStart: ISODate; days: Record<ISODate, { recipeId: string; servings: number; meal: Meal }[]> }
+export interface UsdaFood { id?: number; name: string; cat: string; kcal: number; p: number; c: number; f: number; fiber: number; sugar: number; sodium: number; portions: [string, number][]; n: string }

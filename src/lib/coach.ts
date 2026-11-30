@@ -6,13 +6,19 @@ import { buildPlans, type Ctx } from './schedule';
 import { sumMacros, rollingAvg } from './macros';
 import { dayTargets, adaptiveTDEE } from './macros';
 import { guardrailStatus, exerciseHistory } from './analysis';
-import { isDisliked } from '../data/foods';
+import { isDisliked, isUltraProcessed } from '../data/foods';
 import { validateAiWeight } from './progression';
 import { stepFor } from './lift';
-import { ratingOf, TPL } from './food';
+import { ratingOf } from './food';
+import { allRecipes, foodLookup, recipeMacros } from './recipes';
+import { suppItems, streakData } from './daydata';
+import type { Recipe } from '../types';
 
 export const SAFETY_RULES = `Rules you must follow:
 - Never suggest skipping meals, crash dieting, fasting, or any supplement other than protein powder.
+- Never suggest pre-workout, energy drinks, caffeine pills, fat burners or any stimulant, and never testosterone boosters, SARMs, or anything banned in sports. If creatine comes up, say to check with his doctor and parents first.
+- He takes a prescribed medication. Never comment on its dose or timing beyond "eat a solid breakfast"; for anything about medication, defer to his doctor.
+- Every meal you suggest MUST be a recipe from the Recipe Book list in the context, referenced by its recipe_id. Never invent meals and never suggest ultra-processed convenience foods (frozen waffles, toaster pastries, sugary cereal, frozen breakfast sandwiches, candy, chips, soda).
 - Protein 160-185 g/day is the top priority. Calories never below 2,500 on any day.
 - Respect likes/dislikes exactly: salmon is the ONLY fish/seafood allowed; never shrimp, tuna or other seafood; never deli/sandwich meats; never spinach; sausage only Jimmy Dean Original pork; no oatmeal.
 - Cardio is conditioning for lacrosse, never punishment; never suggest extra cardio to make up for food.
@@ -23,7 +29,7 @@ export const SCHEMA = `Reply with a short plain-English answer, then ONE fenced 
 {
   "type": "meals" | "day_adjust" | "message" | "session_review",
   "message": "1-3 sentence summary",
-  "meals": [{ "meal": "breakfast|lunch|snack|dinner", "name": "string", "items": [{ "food": "string", "amount": "string" }], "kcal": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0 }],
+  "meals": [{ "meal": "breakfast|lunch|snack|dinner", "recipe_id": "an id from the Recipe Book list", "servings": 1, "reason": "one line" }],
   "day_adjustments": [{ "date": "YYYY-MM-DD", "change": "string", "reason": "string" }],
   "targets": [{ "exercise_id": "string", "weight_lb": 0, "reps": "7-8", "reason": "one line" }],
   "note": "optional string"
@@ -32,7 +38,7 @@ export const SCHEMA = `Reply with a short plain-English answer, then ONE fenced 
 export interface CoachJSON {
   type: 'meals' | 'day_adjust' | 'message' | 'session_review';
   message?: string;
-  meals?: { meal: string; name: string; items?: { food: string; amount: string }[]; kcal: number; protein_g: number; carbs_g: number; fat_g: number }[];
+  meals?: { meal: string; recipe_id: string; servings: number; reason?: string; name: string; kcal: number; protein_g: number; carbs_g: number; fat_g: number }[];
   day_adjustments?: { date: string; change: string; reason: string }[];
   targets?: { exercise_id: string; weight_lb: number; reps: string; reason: string }[];
   note?: string;
@@ -45,7 +51,7 @@ export function extractJSON(text: string): string | null {
   return i >= 0 && j > i ? text.slice(i, j + 1) : null;
 }
 
-export function parseCoach(text: string, dislikes: string[]): { ok: true; data: CoachJSON; removed: string[] } | { ok: false; error: string } {
+export function parseCoach(text: string, dislikes: string[], recipes?: Recipe[]): { ok: true; data: CoachJSON; removed: string[] } | { ok: false; error: string } {
   const raw = extractJSON(text);
   if (!raw) return { ok: false, error: "Couldn't find a JSON block. Make sure you copied Claude's whole answer, including the ```json part." };
   let data: any;
@@ -56,11 +62,12 @@ export function parseCoach(text: string, dislikes: string[]): { ok: true; data: 
   const removed: string[] = [];
   if (Array.isArray(data.meals)) {
     data.meals = data.meals.filter((m: any) => {
-      if (!m || typeof m.name !== 'string') return false;
-      const text = [m.name, ...(m.items ?? []).map((i: any) => i?.food ?? '')].join(' ');
-      const bad = isDisliked(text, [], dislikes);
-      if (bad) { removed.push(`${m.name} (contains ${bad})`); return false; }
-      for (const k of ['kcal', 'protein_g', 'carbs_g', 'fat_g']) m[k] = Math.max(0, Number(m[k]) || 0);
+      if (!m) return false;
+      const r = recipes?.find((x) => x.id === m.recipe_id) ?? recipes?.find((x) => x.name.toLowerCase() === String(m.name ?? '').toLowerCase());
+      if (!r) { removed.push(`${m.name ?? m.recipe_id ?? 'a meal'} (not in your Recipe Book)`); return false; }
+      const bad = isDisliked(r.name, [], dislikes) || isUltraProcessed(r.name);
+      if (bad) { removed.push(`${r.name} (contains ${bad})`); return false; }
+      m.recipe_id = r.id; m.name = r.name; m.servings = Math.max(0.5, Math.min(3, Number(m.servings) || 1));
       if (!['breakfast', 'lunch', 'snack', 'dinner'].includes(m.meal)) m.meal = 'snack';
       return true;
     });
@@ -91,6 +98,7 @@ export async function buildContext(today: ISODate): Promise<string> {
   const recentSessions = sessions.filter((s) => s.status === 'done' && s.date >= addDays(today, -14)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const meas = (await db.measurements.toArray()).sort((a, b) => b.date.localeCompare(a.date));
   const momDinner = await getKV('momDinner', { kcal: 850, p: 50 });
+  const [recipes, fl, supps, streak] = await Promise.all([allRecipes(), foodLookup(), suppItems(), streakData(ctx)]);
   const lines = [
     `Athlete: high-school lacrosse goalie, 6'1", ~185 lb, natural. Goal: body recomp (visible abs + V-taper). Goal weight band 180-195 lb; waist is the main metric (target 31-32 in).`,
     `Lifts (1RM): ${(await db.maxes.toArray()).map((m) => `${m.name} ${m.current}`).join(', ')}.`,
@@ -103,7 +111,9 @@ export async function buildContext(today: ISODate): Promise<string> {
     `Dislikes / never: ${settings!.dislikes.slice(0, 20).join(', ')}.`,
     `Top-rated meals: ${rated.filter((r) => (r.avg ?? 0) >= 4).slice(0, 6).map((r) => `${r.name} (${r.avg!.toFixed(1)})`).join(', ') || 'none yet'}.`,
     `Disliked meals (rated 1-2): ${rated.filter((r) => (r.avg ?? 5) <= 2).map((r) => r.name).join(', ') || 'none'}.`,
-    `Planner options (Publix/Costco): ${Object.values(TPL).filter((x) => x.meal !== 'snack').slice(0, 12).map((x) => x.name).join(', ')}.`,
+    `Recipe Book (recipe_id: name - protein/cal per serving - tags): ${recipes.map((r) => { const m = recipeMacros(r, fl); return `${r.id}: ${r.name} - ${Math.round(m.p)} g/${Math.round(m.kcal)} cal - ${r.tags.join('/')}`; }).join('; ')}.`,
+    `Supplements & meds list (defer to his doctor on medication): ${supps.filter((x) => x.on).map((x) => x.name).join(', ')}.`,
+    `Current on-plan streak: ${streak.main.current} days (longest ${streak.main.longest}).`,
     `Recent lifts: ${recentSessions.map((s) => `${s.date} ${s.name}: ${s.exercises.filter((e) => e.sets.some((x) => x.done)).map((e) => `${e.name} ${e.sets.filter((x) => x.done).map((x) => `${x.w}x${x.r}`).join('/')}`).join('; ')}`).join(' | ') || 'none yet'}.`,
     `Next-time targets: ${targets.slice(0, 15).map((x) => `${x.exId} ${x.weight}x${x.reps}`).join(', ') || 'none yet'}.`,
     `Body: 7-day avg weight ${rollingAvg(weighIns, today)?.toFixed(1) ?? 'n/a'} lb; latest waist ${meas.find((m) => m.waist)?.waist ?? 'n/a'} in; shoulders ${meas.find((m) => m.shoulders)?.shoulders ?? 'n/a'} in.`,

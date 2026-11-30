@@ -1,7 +1,7 @@
 import { db } from '../db';
 import { today } from './dates';
 
-const TABLES = ['settings', 'kv', 'events', 'overrides', 'sessions', 'resolutions', 'targets', 'maxHistory', 'maxes', 'prs', 'templates', 'customExercises', 'foods', 'diary', 'ratings', 'savedMeals', 'plans', 'swaps', 'pantry', 'groceryChecks', 'weighIns', 'measurements', 'checkins', 'macroChanges', 'water', 'coach'] as const;
+const TABLES = ['settings', 'kv', 'events', 'overrides', 'sessions', 'resolutions', 'targets', 'maxHistory', 'maxes', 'prs', 'templates', 'customExercises', 'foods', 'diary', 'ratings', 'savedMeals', 'plans', 'swaps', 'pantry', 'groceryChecks', 'weighIns', 'measurements', 'checkins', 'macroChanges', 'water', 'coach', 'recipes', 'waterLog', 'suppLog', 'dayChecks', 'groceryItems', 'recipePlans'] as const;
 
 async function b64(blob: Blob) { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000)); return btoa(s); }
 

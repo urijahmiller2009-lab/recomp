@@ -7,7 +7,11 @@ import { Icon } from '../components/Icon';
 import { Seg, Empty } from '../components/ui';
 import { useToday, useOnline, toast } from '../lib/hooks';
 import { buildContext, modeAPrompt, parseCoach, callClaude, systemPrompt, coachPhotos, blobToB64, type CoachJSON } from '../lib/coach';
-import { quickAdd } from '../lib/food';
+import { allRecipes, logRecipe } from '../lib/recipes';
+import { TopBar, SubTabs } from '../components/nav';
+import { CoachSettings } from './Settings';
+import { AiReviewCard } from './LiftLogger';
+import { fmtShort } from '../lib/dates';
 import type { Meal } from '../types';
 
 const QUICK = [
@@ -21,21 +25,26 @@ const QUICK = [
   { label: 'Physique check', text: 'How is my physique trending? Look at my waist, shoulders, ratio, weight trend and progress photos.', photos: true },
 ];
 
+const COACH_TABS = [{ id: 'chat', label: 'Chat', path: '/coach' }, { id: 'review', label: 'Session Review', path: '/coach/review' }, { id: 'settings', label: 'Settings for Coach', path: '/coach/settings' }];
+
 export function CoachScreen({ route }: { route: Route }) {
-  void route;
+  const sub = route.parts[1] ?? 'chat';
   const today = useToday();
   const settings = useLiveQuery(() => db.settings.get('main'), []);
   const online = useOnline();
   const [mode, setMode] = useState<'a' | 'b'>('a');
   useEffect(() => { if (settings?.apiKey) setMode('b'); }, [settings?.apiKey]);
   if (!settings) return null;
+  if (sub === 'review') return <div><TopBar title="Coach" sub="Optional - the app works fully without it" /><SubTabs tabs={COACH_TABS} active="review" /><ReviewTab /></div>;
+  if (sub === 'settings') return <div><TopBar title="Coach" sub="Optional - the app works fully without it" /><SubTabs tabs={COACH_TABS} active="settings" /><CoachSettings s={settings} put={(p) => db.settings.put({ ...settings, ...p })} /></div>;
   return (
     <div>
-      <div className="header"><div><div className="small muted">Optional - the app works fully without it</div><h1>Coach</h1></div></div>
+      <TopBar title="Coach" sub="Optional - the app works fully without it" />
+      <SubTabs tabs={COACH_TABS} active="chat" />
       <Seg value={mode} onChange={setMode} options={[{ v: 'a', label: 'Ask Claude (free)' }, { v: 'b', label: 'Built-in' }]} />
       <div className="sp" />
       {mode === 'a' ? <ModeA today={today} /> : !settings.apiKey ? (
-        <div className="card col"><div className="small">The built-in coach needs your Anthropic API key. It's stored only on this phone (IndexedDB) and sent only to api.anthropic.com.</div><button className="btn primary" onClick={() => nav('/settings/coach')}>Add API key</button></div>
+        <div className="card col"><div className="small">The built-in coach needs your Anthropic API key. It's stored only on this phone (IndexedDB) and sent only to api.anthropic.com.</div><button className="btn primary" onClick={() => nav('/coach/settings', true)}>Add API key</button></div>
       ) : !online ? <div className="card warn small">You're offline. The built-in coach needs a connection. Use "Ask Claude" later, or keep going - everything else works offline.</div> : <ModeB today={today} />}
     </div>
   );
@@ -65,7 +74,7 @@ function ModeA({ today }: { today: string }) {
       </div>
       <div className="card col">
         <textarea className="input" placeholder="Paste Claude's answer here" value={paste} onChange={(e) => setPaste(e.target.value)} />
-        <button className="btn" disabled={!paste} onClick={() => { const r = parseCoach(paste, settings!.dislikes); setRes(r.ok ? { data: r.data, removed: r.removed } : { error: r.error }); }}>Import answer</button>
+        <button className="btn" disabled={!paste} onClick={async () => { const r = parseCoach(paste, settings!.dislikes, await allRecipes()); setRes(r.ok ? { data: r.data, removed: r.removed } : { error: r.error }); }}>Import answer</button>
         {res?.error && <div className="small" style={{ color: 'var(--fat)' }}>{res.error}</div>}
       </div>
       {res?.data && <CoachResult data={res.data} removed={res.removed} date={today} />}
@@ -91,7 +100,7 @@ function ModeB({ today }: { today: string }) {
       const physique = withPhotos || /physique|photo|abs|look|v-taper|check-in/i.test(t);
       const images = physique && settings.coachSeesPhotos ? await Promise.all((await coachPhotos(today)).photos.map((p) => blobToB64(p.blob))) : [];
       const out = await callClaude(settings, systemPrompt(ctx), hist, images);
-      const parsed = parseCoach(out, settings.dislikes);
+      const parsed = parseCoach(out, settings.dislikes, await allRecipes());
       await db.coach.add({ ts: Date.now(), role: 'assistant', text: out.replace(/```(?:json)?[\s\S]*?```/g, '').trim() || (parsed.ok ? parsed.data.message ?? '' : out), json: parsed.ok ? { ...parsed.data, _removed: parsed.removed } : undefined });
     } catch (e: any) { setErr(e.message); }
     setBusy(false);
@@ -127,13 +136,38 @@ function CoachResult({ data, removed, date }: { data: CoachJSON; removed?: strin
       {removed && removed.length > 0 && <div className="tiny mb" style={{ color: 'var(--fat)' }}>Filtered out (dislike list): {removed.join(', ')}</div>}
       {data.meals?.map((m, i) => (
         <div key={i} className="li" style={{ alignItems: 'flex-start' }}>
-          <div className="grow"><div className="tiny muted">{m.meal}</div><div className="b small">{m.name}</div>{m.items && <div className="tiny muted">{m.items.map((x) => `${x.food} (${x.amount})`).join(', ')}</div>}<div className="tiny muted num">{Math.round(m.kcal)} kcal | {Math.round(m.protein_g)} P | {Math.round(m.carbs_g)} C | {Math.round(m.fat_g)} F</div></div>
-          <button className="btn sm" onClick={async () => { await quickAdd(date, m.meal as Meal, m.name, m.protein_g, m.carbs_g, m.fat_g); toast('Logged'); }}>Log</button>
+          <div className="grow"><div className="small muted">{m.meal}</div><button style={{ background: 'none', border: 0, padding: 0, color: 'var(--text)', textAlign: 'left' }} onClick={() => nav(`/food/recipe/${m.recipe_id}?meal=${m.meal}&date=${date}&servings=${m.servings}`)}><div className="b">{m.name}</div></button>{m.reason && <div className="small muted">{m.reason}</div>}<div className="small muted">{m.servings} serving{m.servings === 1 ? '' : 's'}</div></div>
+          <div className="col" style={{ gap: 6 }}>
+            <button className="btn sm" onClick={() => nav(`/food/recipe/${m.recipe_id}?meal=${m.meal}&date=${date}&servings=${m.servings}`)}>View recipe</button>
+            <button className="btn sm primary" onClick={async () => { const r = (await allRecipes()).find((x) => x.id === m.recipe_id); if (r) { await logRecipe(date, m.meal as Meal, r, m.servings); toast('Logged'); } }}>Log it</button>
+          </div>
         </div>
       ))}
       {data.day_adjustments?.map((a, i) => <div key={i} className="small" style={{ padding: '4px 0' }}><b>{a.date}:</b> {a.change} <span className="muted">({a.reason})</span></div>)}
       {data.targets?.map((t, i) => <div key={i} className="small" style={{ padding: '4px 0' }}><b>{t.exercise_id}:</b> {t.weight_lb} lb x {t.reps} <span className="muted">{t.reason}</span></div>)}
       {data.note && <div className="small muted mt">{data.note}</div>}
+    </div>
+  );
+}
+
+function ReviewTab() {
+  const pending = useLiveQuery(() => db.sessions.filter((x) => x.status === 'done' && !!x.aiReviewPending).toArray(), []) ?? [];
+  const recent = useLiveQuery(async () => (await db.sessions.toArray()).filter((x) => x.status === 'done' && x.kind !== 'cardio').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), []) ?? [];
+  const [open, setOpen] = useState<number | null>(null);
+  const list = pending.length ? pending : recent;
+  return (
+    <div>
+      <p className="small muted">After you finish a workout, the coach can review it and suggest next-time targets (always checked: max +10% or +10 lb, never below 70% of last). Rule-based targets are used until you accept AI ones.</p>
+      {!list.length && <Empty>No finished workouts yet.</Empty>}
+      {list.map((x) => (
+        <div key={x.id} className="card">
+          <button className="row between" style={{ width: '100%', background: 'none', border: 0, padding: 0, color: 'var(--text)', textAlign: 'left' }} onClick={() => setOpen(open === x.id ? null : x.id!)}>
+            <div><div className="b">{x.name}</div><div className="small muted">{fmtShort(x.date)} | {x.exercises.length} exercises</div></div>
+            {x.aiReviewPending ? <span className="chip warn">Review pending</span> : <span className="chip">Reviewed</span>}
+          </button>
+          {open === x.id && <div className="mt"><AiReviewCard s={x} /></div>}
+        </div>
+      ))}
     </div>
   );
 }

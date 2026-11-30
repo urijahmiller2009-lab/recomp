@@ -121,30 +121,36 @@ export function guessMuscles(name: string): Muscle[] {
   return [...new Set(m)];
 }
 
-export interface PlannedExercise { exId: string; sets: number; reps: string; addon?: boolean; group?: string }
+export interface PlannedExercise { exId: string; sets: number; reps: string; addon?: boolean; group?: string; note?: 'each arm' | 'each leg'; name?: string }
 
-const CORE_ROTATION = ['hanging-leg-raise', 'cable-crunch', 'ab-wheel'];
-
-export const SPLIT_BASE: Record<1 | 2 | 3 | 4, { name: string; focus: string; lower: boolean; ex: string[] }> = {
-  1: { name: 'Day 1 Upper', focus: 'Chest, back, arms', lower: false, ex: ['plate-chest-press', 'upper-chest-fly', 'mid-chest-fly', 'sa-pulldown', 'lying-lat-pullover', 'incline-tri-pushdown', 'cable-curl'] },
-  2: { name: 'Day 2 Lower', focus: 'Quads, hamstrings, calves, abs', lower: true, ex: ['hack-squat', 'hack-sissy', 'bulgarian', 'seated-ham-curl', 'hack-calf', 'cable-crunch'] },
-  3: { name: 'Day 3 Upper', focus: 'Back, shoulders, arms', lower: false, ex: ['lat-row', 'sa-pulldown', 'sa-low-row', 'reverse-fly', 'cable-y-raise', 'incline-db-curl'] },
-  4: { name: 'Day 4 Lower+', focus: 'Legs + chest, shoulders, arms', lower: true, ex: ['leg-extension', 'leg-press-heels', 'deficit-rdl', 'ghr-back-ext', 'db-stretch-fly', 'cable-front-raise', 'oh-tri-ext'] },
+export const SPLIT_BASE: Record<1 | 2 | 3 | 4, { name: string; title: string; focus: string; lower: boolean; ex: string[] }> = {
+  1: { name: 'Day 1 Upper', title: 'Day 1 - Upper (chest, back, arms)', focus: 'Chest, back, arms', lower: false, ex: ['plate-chest-press', 'upper-chest-fly', 'mid-chest-fly', 'sa-pulldown', 'lying-lat-pullover', 'incline-tri-pushdown', 'cable-curl'] },
+  2: { name: 'Day 2 Lower', title: 'Day 2 - Lower (quads, hamstrings, calves, abs)', focus: 'Quads, hamstrings, calves, abs', lower: true, ex: ['hack-squat', 'hack-sissy', 'bulgarian', 'seated-ham-curl', 'hack-calf', 'cable-crunch'] },
+  3: { name: 'Day 3 Upper', title: 'Day 3 - Upper (back, shoulders, arms)', focus: 'Back, shoulders, arms', lower: false, ex: ['lat-row', 'sa-pulldown', 'sa-low-row', 'reverse-fly', 'cable-y-raise', 'incline-db-curl'] },
+  4: { name: 'Day 4 Lower', title: 'Day 4 - Lower (legs + chest, shoulders, arms)', focus: 'Legs + chest, shoulders, arms', lower: true, ex: ['leg-extension', 'leg-press-heels', 'deficit-rdl', 'ghr-back-ext', 'db-stretch-fly', 'cable-front-raise', 'oh-tri-ext'] },
 };
 
-/** Full planned list for a split day including V-taper add-ons. `coreIndex` rotates core work. */
-export function splitPlan(day: 1 | 2 | 3 | 4, coreIndex: number): PlannedExercise[] {
-  const base = SPLIT_BASE[day];
-  const list: PlannedExercise[] = base.ex.map((exId) => ({ exId, sets: 2, reps: '7-10' }));
-  const add = (exId: string, sets: number, reps = '7-10') => list.push({ exId, sets, reps, addon: true });
-  if (day === 1 || day === 3) { add('incline-press', 2); add('pull-up', 2); }
-  add('lateral-raise', 5);
-  const muscles = new Set(base.ex.flatMap((id) => EX_BY_ID[id].muscles));
-  if (!muscles.has('biceps')) add('cable-curl', 2);
-  if (!muscles.has('triceps')) add('rope-pushdown', 2);
-  if (day !== 2) add(CORE_ROTATION[coreIndex % 3], 2, '8-15');
-  return list;
-}
+const X = (exId: string, sets = 2, reps = '7-10', extra: Partial<PlannedExercise> = {}): PlannedExercise => ({ exId, sets, reps, ...extra });
+const ADD = { addon: true };
+/** Exact plan per split day (order, sets x reps). Every split exercise: tempo 3-1-1-0, rest 2-2:30. */
+export const SPLIT_PLANS: Record<1 | 2 | 3 | 4, PlannedExercise[]> = {
+  1: [X('plate-chest-press'), X('incline-press', 2, '7-10', ADD), X('upper-chest-fly'), X('mid-chest-fly'), X('pull-up', 2, '7-10', { ...ADD, name: 'Pull-ups (assisted if needed)' }),
+    X('sa-pulldown', 2, '7-10', { note: 'each arm' }), X('lying-lat-pullover'), X('lateral-raise', 5, '7-10', ADD), X('incline-tri-pushdown'), X('cable-curl'), X('hanging-leg-raise', 3, '10-15', ADD)],
+  3: [X('lat-row'), X('pull-up', 2, '7-10', ADD), X('sa-pulldown', 2, '7-10', { note: 'each arm' }), X('sa-low-row', 2, '7-10', { note: 'each arm' }), X('incline-press', 2, '7-10', ADD),
+    X('lateral-raise', 5, '7-10', ADD), X('cable-y-raise'), X('reverse-fly'), X('incline-db-curl'), X('rope-pushdown', 2, '7-10', ADD), X('ab-wheel', 3, '8-12', ADD)],
+  2: [X('hack-squat'), X('hack-sissy'), X('bulgarian', 2, '7-10', { note: 'each leg' }), X('seated-ham-curl'), X('hack-calf'), X('lateral-raise', 5, '7-10', ADD),
+    X('cable-curl', 2, '7-10', { ...ADD, name: 'Cable or dumbbell curl' }), X('rope-pushdown', 2, '7-10', ADD), X('cable-crunch', 3, '10-15')],
+  4: [X('leg-extension'), X('leg-press-heels'), X('deficit-rdl'), X('ghr-back-ext'), X('db-stretch-fly'), X('cable-front-raise'), X('lateral-raise', 5, '7-10', ADD),
+    X('oh-tri-ext'), X('cable-curl', 2, '7-10', { ...ADD, name: 'Cable or dumbbell curl' }), X('hanging-leg-raise', 3, '10-15 (ab wheel 8-12)', { ...ADD, name: 'Hanging leg raises or ab wheel' })],
+};
+
+/** Full planned list for a split day. (coreIndex kept for API compatibility.) */
+export function splitPlan(day: 1 | 2 | 3 | 4, _coreIndex = 0): PlannedExercise[] { return SPLIT_PLANS[day].map((x) => ({ ...x })); }
+
+/** Rough session length: each set ~45 s of work + 2:15 rest. */
+export function estMinutes(totalSets: number) { return Math.round((totalSets * 3) / 5) * 5; }
+
+export const MUSCLE_LABEL: Record<Muscle, string> = { chest: 'Chest', lats: 'Lats', sideDelts: 'Side delts', quads: 'Quads', hams: 'Hamstrings', upperBack: 'Upper back', triceps: 'Triceps', biceps: 'Biceps', rearDelts: 'Rear delts', calves: 'Calves', abs: 'Abs', upperChest: 'Upper chest', glutes: 'Glutes', frontDelts: 'Front delts' };
 
 export const TEMPO_TEXT = '3 s down, 1 s pause in the stretch, 1 s up, no pause at top';
 

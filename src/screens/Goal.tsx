@@ -5,9 +5,13 @@ import type { Route } from '../lib/router';
 import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { NumInput, SubHeader, Empty, Bar, LineChart, Stepper, Seg } from '../components/ui';
-import { PhysiqueCard, useProteinStreak } from '../components/shared';
+import { useProteinStreak } from '../components/shared';
+import { TopBar } from '../components/nav';
+import { StreakScreen, useStreak } from './Streak';
+import { physiqueScore } from '../lib/analysis';
+import { Sheet } from '../components/ui';
 import { useToday, useCtx, useEngine, toast } from '../lib/hooks';
-import { addDays, weekStart, fmtShort, weekDates } from '../lib/dates';
+import { addDays, weekStart, fmtShort, weekDates, dow } from '../lib/dates';
 import { rollingAvg, weeklyRate, dailyTotals } from '../lib/macros';
 import { buildPlans } from '../lib/schedule';
 import { exerciseHistory, allLoggedExercises } from '../lib/analysis';
@@ -19,6 +23,7 @@ export function GoalRouter({ route }: { route: Route }) {
     case 'measure': return <MeasureScreen />;
     case 'checkin': return <CheckinScreen />;
     case 'photos': return <PhotosScreen />;
+    case 'streak': return <StreakScreen />;
     default: return <GoalHome />;
   }
 }
@@ -28,89 +33,114 @@ function progress(first: number | undefined, cur: number | undefined, target: nu
   if (first === target) return 1;
   return Math.max(0, Math.min(1, (first - cur) / (first - target)));
 }
+const signed = (n: number, d = 1) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(n).toFixed(d)}`;
+const dirColor = (good: boolean | null) => (good == null ? 'var(--muted)' : good ? 'var(--good)' : 'var(--bad)');
 
 function GoalHome() {
   const today = useToday();
+  const ctx = useCtx(today);
+  const engine = useEngine(today);
   const settings = useLiveQuery(() => db.settings.get('main'), []);
   const meas = useLiveQuery(() => db.measurements.orderBy('date').toArray(), []) ?? [];
   const weighIns = useLiveQuery(() => db.weighIns.orderBy('date').toArray(), []) ?? [];
   const sessions = useLiveQuery(() => db.sessions.toArray(), []) ?? [];
+  const maxes = useLiveQuery(() => db.maxes.toArray(), []) ?? [];
+  const prs = useLiveQuery(() => db.prs.toArray(), []) ?? [];
+  const photos = useLiveQuery(() => db.photos.orderBy('date').toArray(), []) ?? [];
+  const st = useProteinStreak(today);
+  const diary = useLiveQuery(() => db.diary.where('date').aboveOrEqual(addDays(today, -6)).toArray(), [today]) ?? [];
+  const [chart, setChart] = useState<'waist' | 'ratio' | 'weight' | 'lifts'>('waist');
   const [lift, setLift] = useState('bench');
   const [wIn, setWIn] = useState<number | ''>('');
-  if (!settings) return null;
+  const [scoreOpen, setScoreOpen] = useState(false);
+  const urls = useMemo(() => Object.fromEntries(photos.map((p) => [p.id!, URL.createObjectURL(p.blob)])), [photos]);
+  useEffect(() => () => Object.values(urls).forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  if (!settings || !st) return null;
   const waist = meas.filter((m) => m.waist), sh = meas.filter((m) => m.shoulders), both = meas.filter((m) => m.waist && m.shoulders);
   const w0 = waist[0]?.waist, w1 = waist.at(-1)?.waist;
-  const s0 = sh[0]?.shoulders, s1 = sh.at(-1)?.shoulders;
+  const wPrevWeek = [...waist].reverse().find((m) => m.date <= addDays(today, -6))?.waist;
+  const wMonth = [...waist].reverse().find((m) => m.date <= addDays(today, -28))?.waist;
   const ratio = both.at(-1) ? both.at(-1)!.shoulders! / both.at(-1)!.waist! : undefined;
   const ratio0 = both[0] ? both[0].shoulders! / both[0].waist! : undefined;
-  const avgSeries = weighIns.map((w) => ({ x: w.date, y: Math.round(rollingAvg(weighIns, w.date)! * 10) / 10 }));
   const avg = rollingAvg(weighIns, today);
   const rate = weeklyRate(weighIns, today);
-  const shoulderTarget = settings.waistTarget[1] * settings.ratioTarget[0];
+  const { score, parts } = physiqueScore(meas, st.protein.current, prs, today);
+  const tot = dailyTotals(diary);
+  const loggedDays = Object.values(tot).filter((m) => m.kcal > 0);
+  const pDays = loggedDays.filter((m) => m.p >= 160).length;
+  const summary = [
+    w1 != null && wMonth != null ? `Waist ${w1 <= wMonth ? 'down' : 'up'} ${Math.abs(w1 - wMonth).toFixed(1)} in this month.` : w1 != null && w0 != null && w1 !== w0 ? `Waist ${signed(w1 - w0)} in since you started.` : 'Log your waist on Sunday to start the trend.',
+    loggedDays.length ? `Protein on target ${pDays} of ${loggedDays.length} logged days.` : '',
+  ].filter(Boolean).join(' ');
+  const monthPrs = prs.filter((p) => p.date >= addDays(today, -30)).length;
+  const isSunday = dow(today) === 0;
+  const latestDate = photos.at(-1)?.date;
+  const latest = photos.filter((p) => p.date === latestDate);
+  const compareDate = latestDate ? ([...photos].reverse().find((p) => p.date <= addDays(latestDate, -28))?.date ?? photos[0]?.date) : undefined;
+  const compare = compareDate && compareDate !== latestDate ? photos.filter((p) => p.date === compareDate) : [];
   const logged = allLoggedExercises(sessions);
   const liftOpts = [...new Map([['bench', 'Bench'], ['back-squat', 'Squat'], ['power-clean', 'Clean'], ...logged.map((e) => [e.exId, e.name] as [string, string])]).entries()];
   const h = exerciseHistory(sessions, lift);
+  const series = chart === 'waist' ? waist.map((m) => ({ x: m.date, y: m.waist! })) : chart === 'ratio' ? both.map((m) => ({ x: m.date, y: +(m.shoulders! / m.waist!).toFixed(3) })) : chart === 'weight' ? weighIns.map((w) => ({ x: w.date, y: Math.round(rollingAvg(weighIns, w.date)! * 10) / 10 })) : h.map((x) => ({ x: x.date, y: bestE1rm(x.sets) }));
+  const band: [number, number] | undefined = chart === 'waist' ? settings.waistTarget : chart === 'ratio' ? settings.ratioTarget : chart === 'weight' ? [settings.goalWeightLo, settings.goalWeightHi] : undefined;
   return (
     <div>
-      <div className="header"><div><div className="small muted">Visible abs + athletic V-taper, natural</div><h1>Goal</h1></div><button className="btn sm primary" onClick={() => nav('/goal/measure')}><Icon name="ruler" size={16} />Measure</button></div>
-      <div className="card accent">
-        <div className="row between"><div><div className="small muted">Waist (navel, morning, relaxed)</div><div className="big-num num">{w1 ?? '--'}<span className="small muted"> in</span></div></div><div className="right small muted">Target<br /><b className="num" style={{ color: 'var(--text)' }}>{settings.waistTarget[0]}-{settings.waistTarget[1]} in</b></div></div>
-        <div className="mt"><Bar value={progress(w0, w1, settings.waistTarget[1])} goal={1} color="var(--good)" /></div>
-        <div className="tiny muted mt">{w0 != null ? `Started at ${w0} in` : 'Add your first measurement to start the bar.'}</div>
-        {waist.length > 1 && <div className="mt"><LineChart data={waist.map((m) => ({ x: m.date, y: m.waist! }))} band={[settings.waistTarget[0], settings.waistTarget[1]]} /></div>}
-      </div>
-      <PhysiqueCard today={today} />
-      <div className="card">
-        <div className="row between"><div><div className="small muted">Shoulder-to-waist ratio</div><div className="big-num num">{ratio ? ratio.toFixed(2) : '--'}</div></div><div className="right small muted">Target<br /><b style={{ color: 'var(--text)' }}>{settings.ratioTarget[0]}-{settings.ratioTarget[1]}</b></div></div>
-        {ratio != null && ratio0 != null && <div className="mt"><Bar value={Math.max(0, ratio - ratio0)} goal={Math.max(0.01, settings.ratioTarget[0] - ratio0)} color="var(--good)" /></div>}
-        {both.length > 1 && <div className="mt"><LineChart data={both.map((m) => ({ x: m.date, y: +(m.shoulders! / m.waist!).toFixed(3) }))} band={settings.ratioTarget} yFmt={(n) => n.toFixed(2)} /></div>}
-      </div>
-      <div className="card">
-        <div className="row between"><div><div className="small muted">Shoulders (widest point of delts)</div><div className="big-num num">{s1 ?? '--'}<span className="small muted"> in</span></div></div><div className="right small muted">For 1.55 at {settings.waistTarget[1]}"<br /><b style={{ color: 'var(--text)' }}>{shoulderTarget.toFixed(1)} in</b></div></div>
-        {s0 != null && s1 != null && <div className="mt"><Bar value={Math.max(0, s1 - s0)} goal={Math.max(0.5, shoulderTarget - s0)} color="var(--good)" /></div>}
-        {sh.length > 1 && <div className="mt"><LineChart data={sh.map((m) => ({ x: m.date, y: m.shoulders! }))} /></div>}
-      </div>
-      <div className="card">
-        <div className="row between"><div><div className="small muted">Weekly average weight (7-day)</div><div className="big-num num">{avg ? avg.toFixed(1) : '--'}<span className="small muted"> lb</span></div></div><div className="right small muted">Band<br /><b style={{ color: 'var(--text)' }}>{settings.goalWeightLo}-{settings.goalWeightHi}</b>{rate != null && <div className="tiny">{rate > 0 ? '+' : ''}{rate.toFixed(2)} lb/wk</div>}</div></div>
-        {avgSeries.length > 0 && <div className="mt"><LineChart data={avgSeries} band={[settings.goalWeightLo, settings.goalWeightHi]} /></div>}
-        <div className="row mt"><NumInput value={wIn} onChange={setWIn} placeholder="Today's weight" /><button className="btn" disabled={!wIn} onClick={() => { db.weighIns.put({ date: today, lb: +wIn }); setWIn(''); toast('Saved'); }}>Log</button></div>
-        <div className="tiny muted mt">Weight is not the main metric. Single weigh-ins are never shown as progress; only the 7-day average (from the days you weighed in).</div>
-      </div>
-      <button className="card row between" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/goal/photos')}><div className="row"><Icon name="camera" /><div><div className="b">Progress photos</div><div className="small muted">Weekly front + side, stored only on this phone</div></div></div><Icon name="right" /></button>
-      <h2 className="mt2 mb">Progress</h2>
-      <div className="card">
-        <div className="pill-nav">{liftOpts.slice(0, 12).map(([id, n]) => <button key={id} className={`chip ${lift === id ? 'on' : ''}`} onClick={() => setLift(id)}>{n}</button>)}</div>
-        <div className="small muted mb">Estimated 1-rep max</div>
-        <LineChart data={h.map((s) => ({ x: s.date, y: bestE1rm(s.sets) }))} />
-        <div className="small muted mt mb">Best set weight</div>
-        <LineChart data={h.map((s) => ({ x: s.date, y: Math.max(...s.sets.map((x) => x.w)) }))} color="var(--carbs)" />
-      </div>
-      <WeeklySummary today={today} />
-    </div>
-  );
-}
+      <TopBar title="Goal" sub="Visible abs + athletic V-taper, natural" />
+      <button className={`btn block mb ${isSunday ? 'primary' : ''}`} onClick={() => nav('/goal/measure')}><Icon name="ruler" size={18} />Log measurements{isSunday ? ' (Sunday)' : ''}</button>
+      {isSunday && <button className="card row" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/goal/checkin')}><Icon name="list" /><div className="grow"><div className="b">Weekly check-in</div><div className="small muted">Review the week, 3 quick questions, backup</div></div><Icon name="right" /></button>}
 
-function WeeklySummary({ today }: { today: string }) {
-  const ctx = useCtx(today);
-  const diary = useLiveQuery(() => db.diary.where('date').aboveOrEqual(weekStart(today)).toArray(), [today]) ?? [];
-  if (!ctx) return null;
-  const dates = weekDates(today).filter((d) => d <= today);
-  const plans = buildPlans(ctx, dates);
-  const tot = dailyTotals(diary);
-  const logged = dates.filter((d) => tot[d]?.kcal > 0);
-  const avgP = logged.length ? logged.reduce((a, d) => a + tot[d].p, 0) / logged.length : 0;
-  const done = dates.filter((d) => plans[d].status === 'done' || plans[d].status === 'replaced').length;
-  const planned = dates.filter((d) => plans[d].isLift || plans[d].cardio).length;
-  const rest = dates.filter((d) => plans[d].restDay).length;
-  return (
-    <div className="card">
-      <h3 className="mb">This week so far</h3>
-      <div className="grid2 small">
-        <div>Avg protein <b className="num">{Math.round(avgP)} g</b></div>
-        <div>Days on target <b className="num">{logged.filter((d) => tot[d].p >= 160).length}/{logged.length}</b></div>
-        <div>Workouts done <b className="num">{done}/{planned}</b></div>
-        <div>Rest days taken <b className="num">{rest}</b></div>
+      <button className="card" style={{ width: '100%', textAlign: 'left' }} onClick={() => setScoreOpen(true)}>
+        <div className="row between"><div className="small muted">Physique score</div><Icon name="info" size={20} /></div>
+        <div className="big-key" style={{ fontSize: 56 }}>{score ?? '--'}<span className="small muted" style={{ fontSize: 18 }}> / 100</span></div>
+        <div style={{ fontSize: 16 }}>{summary}</div>
+      </button>
+
+      <div className="card accent">
+        <div className="small muted">Waist - the main goal</div>
+        <div className="row between" style={{ alignItems: 'flex-end' }}><div className="big-key" style={{ fontSize: 52 }}>{w1 != null ? w1.toFixed(1) : '--'}<span className="muted" style={{ fontSize: 20 }}> in</span></div><div className="right"><div className="small muted">Goal</div><div className="b" style={{ fontSize: 18 }}>{settings.waistTarget[0]}-{settings.waistTarget[1]} in</div></div></div>
+        <div className="mt"><Bar value={progress(w0, w1, settings.waistTarget[1])} goal={1} color="var(--good)" /></div>
+        <div className="row between small mt">
+          <span>This week: <b style={{ color: dirColor(w1 != null && wPrevWeek != null ? w1 <= wPrevWeek : null) }}>{w1 != null && wPrevWeek != null ? `${signed(w1 - wPrevWeek)} in` : '--'}</b></span>
+          <span>Since start: <b style={{ color: dirColor(w1 != null && w0 != null && w1 !== w0 ? w1 < w0 : null) }}>{w1 != null && w0 != null ? `${signed(w1 - w0)} in` : '--'}</b></span>
+        </div>
       </div>
+
+      <div className="card">
+        <div className="small muted">Shoulder-to-waist ratio</div>
+        <div className="row between" style={{ alignItems: 'flex-end' }}><div className="big-key" style={{ fontSize: 46 }}>{ratio ? ratio.toFixed(2) : '--'}</div><div className="right"><div className="small muted">Goal</div><div className="b" style={{ fontSize: 18 }}>{settings.ratioTarget[0]}-{settings.ratioTarget[1]}</div></div></div>
+        {ratio != null && ratio0 != null && <div className="mt"><Bar value={Math.max(0, ratio - ratio0)} goal={Math.max(0.01, settings.ratioTarget[0] - ratio0)} color="var(--good)" /></div>}
+        <div className="small muted mt">Shoulders {sh.at(-1)?.shoulders?.toFixed(1) ?? '--'} in | Waist {w1?.toFixed(1) ?? '--'} in</div>
+      </div>
+
+      <div className="card">
+        <div className="small muted">Weight (7-day average)</div>
+        <div className="row between" style={{ alignItems: 'flex-end' }}><div className="big-key" style={{ fontSize: 46 }}>{avg ? avg.toFixed(1) : '--'}<span className="muted" style={{ fontSize: 20 }}> lb</span></div><div className="right"><div className="small muted">Goal band</div><div className="b" style={{ fontSize: 18 }}>{settings.goalWeightLo}-{settings.goalWeightHi} lb</div></div></div>
+        <div className="small mt">Weekly change: <b>{rate != null ? `${signed(rate, 2)} lb/week` : '--'}</b></div>
+        {engine?.guard.active && <div className="card warn small mt" style={{ marginBottom: 0 }}><b>Eat more - you're cutting too fast.</b> {engine.guard.reason}</div>}
+        <div className="row mt"><NumInput value={wIn} onChange={setWIn} placeholder="Today's weight" /><button className="btn" disabled={!wIn} onClick={() => { db.weighIns.put({ date: today, lb: +wIn }); setWIn(''); toast('Saved'); }}>Log</button></div>
+      </div>
+
+      <button className="card" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/lift/maxes')}>
+        <div className="row between"><div className="small muted">Lifts</div><span className="small muted">{monthPrs} PR{monthPrs === 1 ? '' : 's'} this month</span></div>
+        <div className="grid3 mt">{['bench', 'back-squat', 'power-clean'].map((id) => { const m = maxes.find((x) => x.exId === id); return <div key={id}><div className="small muted">{m?.name.replace(' press', '').replace('Back ', '') ?? id}</div><div className="big-key" style={{ fontSize: 30 }}>{m?.current ?? '--'}</div><div className="small muted">Goal {m?.goal ?? '--'}</div></div>; })}</div>
+      </button>
+
+      <div className="card">
+        <div className="row between mb"><div className="small muted">Photos</div><button className="btn sm" onClick={() => nav('/goal/photos')}><Icon name="camera" size={16} />Take this week's photos</button></div>
+        {latest.length ? <div className="grid2">{[...latest, ...compare].slice(0, 4).map((p) => <div key={p.id}><div className="photo-box"><img src={urls[p.id!]} alt={p.pose} /></div><div className="small muted center">{p.pose} | {fmtShort(p.date)}</div></div>)}</div> : <div className="small muted">No photos yet.</div>}
+      </div>
+
+      <div className="card">
+        <div className="toptabs" style={{ position: 'static', margin: '0 0 10px', padding: 0 }}>{(['waist', 'ratio', 'weight', 'lifts'] as const).map((c) => <button key={c} className={chart === c ? 'on' : ''} onClick={() => setChart(c)}>{c[0].toUpperCase() + c.slice(1)}</button>)}</div>
+        {chart === 'lifts' && <div className="pill-nav">{liftOpts.slice(0, 10).map(([id, n]) => <button key={id} className={`chip ${lift === id ? 'on' : ''}`} onClick={() => setLift(id)}>{n}</button>)}</div>}
+        {series.length > 1 ? <LineChart data={series} band={band} height={180} yFmt={chart === 'ratio' ? (n) => n.toFixed(2) : undefined} /> : <Empty>Not enough data yet.</Empty>}
+      </div>
+
+      <Sheet open={scoreOpen} onClose={() => setScoreOpen(false)} title="How the score works">
+        <p className="small muted">Four parts, 25 points each. It only compares you to your own past numbers.</p>
+        <div className="list">{parts.map((p) => <div key={p.key} className="li" style={{ alignItems: 'flex-start' }}><div className="grow"><div className="b">{p.label}: {p.value} ({Math.round(p.points)}/25)</div><div className="small muted">{p.explain}</div></div></div>)}</div>
+        <p className="small muted">Parts with no data yet count as 12.5 (neutral).</p>
+      </Sheet>
     </div>
   );
 }
@@ -230,6 +260,7 @@ function CheckinScreen() {
     return { diary, weighIns, prs, plan, checkins, meas, changes };
   }, [ws]);
   const st = useProteinStreak(today);
+  const streakS = useStreak(ctx);
   const [a, setA] = useState<{ energy?: number; hunger?: number; sleep?: number; waist: number | '' }>({ waist: '' });
   useEffect(() => { if (existing) setA({ energy: existing.energy, hunger: existing.hunger, sleep: existing.sleep, waist: existing.waist ?? '' }); }, [existing]);
   if (!ctx || !data) return null;
@@ -263,6 +294,7 @@ function CheckinScreen() {
           <div className="row between"><span>Avg weight</span><b className="num">{avg ? avg.toFixed(1) : '--'} lb {avg && prev ? `(${avg - prev >= 0 ? '+' : ''}${(avg - prev).toFixed(1)} vs last week)` : ''}</b></div>
           <div className="row between"><span>Avg protein</span><b className="num">{Math.round(avgP)} g</b></div>
           <div className="row between"><span>Days logged</span><b className="num">{logged.length}/7</b></div>
+          <div className="row between"><span>On-plan streak</span><b className="num">{streakS?.main.current ?? 0} days</b></div>
           <div className="row between"><span>Protein streak</span><b className="num">{st?.protein.current ?? 0} days</b></div>
           <div className="row between"><span>Workouts</span><b className="num">{cnt('done')} done / {cnt('replaced')} replaced / {cnt('missed')} missed / {extra} extra (of {planned.length})</b></div>
           <div className="row between"><span>PRs</span><b className="num">{data.prs.length}</b></div>
