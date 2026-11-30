@@ -267,7 +267,10 @@ export async function warmOcr(): Promise<boolean> {
   try { await getOcrWorker(); localStorage.setItem('recomp.ocrReady', '1'); return true; } catch { return false; }
 }
 /** Free the reader's memory (the downloaded files stay cached). */
-export async function stopOcr() { const p = workerP; workerP = null; try { (await p)?.terminate(); } catch { /* ignore */ } }
+let holds = 0;
+/** The receipt screen holds the reader while it is open so a background warm-up never stops it mid-read. */
+export function holdOcr() { holds++; return () => { holds = Math.max(0, holds - 1); }; }
+export async function stopOcr() { if (holds > 0) return; const p = workerP; workerP = null; try { (await p)?.terminate(); } catch { /* ignore */ } }
 export const ocrWarmed = () => { try { return localStorage.getItem('recomp.ocrReady') === '1'; } catch { return false; } };
 
 export async function readWithClaude(settings: Settings, imgs: Blob[], today: ISODate, signal?: AbortSignal): Promise<ReturnType<typeof parseReceiptAI>> {

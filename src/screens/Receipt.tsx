@@ -14,7 +14,7 @@ import { allRecipes } from '../lib/recipes';
 import { searchUsda, usdaToFood } from '../lib/fooddb';
 import {
   type ReviewItem, blankItem, cleanReceiptLines, prepareImage, ocrImages, readWithClaude, warmOcr, ocrWarmed,
-  eatenTotals, neverWarning, findSameOrder, restaurantNames, mealForTime, modeAReceiptPrompt, applyNutritionAnswer, reviewFromRecipe,
+  eatenTotals, neverWarning, holdOcr, findSameOrder, restaurantNames, mealForTime, modeAReceiptPrompt, applyNutritionAnswer, reviewFromRecipe,
 } from '../lib/receipt';
 import { saveRestaurantMeal, logRestaurantOrder, logItemsOnce } from '../lib/restaurant';
 
@@ -50,6 +50,7 @@ export function ReceiptScreen({ meal: meal0, date, editId }: { meal?: Meal; date
   const editing = useLiveQuery(async () => (editId ? db.recipes.get(editId) : undefined), [editId]);
   useEffect(() => { if (editing?.restaurant) { const p = reviewFromRecipe(editing); setRestaurant(p.restaurant); setItems(p.items); } }, [editing?.id]);
   // get the on-device reader ready for airplane mode while we're online
+  useEffect(() => holdOcr(), []);
   useEffect(() => { if (online && !ocrWarmed()) warmOcr(); }, [online]);
   useEffect(() => () => { thumbs.forEach((t) => URL.revokeObjectURL(t)); abort.current?.abort(); }, []);
 
