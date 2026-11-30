@@ -17,6 +17,7 @@ export function ingFood(l: FoodLookup, ing: { food: string; foodId?: number }): 
 
 /** Macros per serving. */
 export function recipeMacros(r: Recipe, l: FoodLookup): Macros {
+  if (r.restaurant && r.macros) return r.macros; // restaurant orders keep their reviewed totals
   if (r.macros && r.custom && !r.ingredients.length) return r.macros;
   const tot = { kcal: 0, p: 0, c: 0, f: 0 };
   for (const ing of r.ingredients) { const f = ingFood(l, ing); if (!f) continue; tot.kcal += f.macros.kcal * ing.servings; tot.p += f.macros.p * ing.servings; tot.c += f.macros.c * ing.servings; tot.f += f.macros.f * ing.servings; }
@@ -66,7 +67,8 @@ export function suggestRecipes(recipes: Recipe[], l: FoodLookup, meal: Meal, lef
   const share = meal === 'snack' ? 0.2 : meal === 'dinner' ? 0.9 : 0.4;
   const target = { kcal: Math.max(250, left.kcal * share), p: Math.max(20, left.p * (meal === 'dinner' ? 0.9 : 0.4)) };
   const weekend = date ? dow(date) === 0 || dow(date) === 6 : true;
-  const scored = recipes.filter((r) => r.tags.some((t) => tags.includes(t)) && recipeAllowed(r, l, dislikes, ratings))
+  // restaurant orders are only suggested when favorited
+  const scored = recipes.filter((r) => (!r.restaurant || favs.includes(r.id)) && r.tags.some((t) => tags.includes(t)) && recipeAllowed(r, l, dislikes, ratings))
     .filter((r) => weekend || r.id !== 'b-steak-eggs')
     .map((r) => {
       const m = recipeMacros(r, l);
@@ -85,6 +87,7 @@ export function suggestRecipes(recipes: Recipe[], l: FoodLookup, meal: Meal, lef
 export async function logRecipe(date: ISODate, meal: Meal, r: Recipe, servings: number) {
   const l = await foodLookup();
   const m = scaleMacros(recipeMacros(r, l), servings);
+  if (r.restaurant) { const { logRestaurantOrder } = await import('./restaurant'); return logRestaurantOrder(r, date, meal, servings); }
   return db.diary.add({ date, meal, name: r.name, servings, macros: m, ts: Date.now(), recipeId: r.id, templateId: r.id, amountLabel: `${fmtServ(servings)} serving${servings === 1 ? '' : 's'} - ${r.servingSize.replace(/^1 serving = /, '')}` });
 }
 
@@ -98,7 +101,7 @@ export function buildGrocery(plan: RecipePlan | undefined, extras: GroceryItem[]
   const tot: Record<string, number> = {};
   const add = (key: string, n: number) => { tot[key] = (tot[key] ?? 0) + n; };
   if (plan) for (const items of Object.values(plan.days)) for (const it of items) {
-    const r = recipes.find((x) => x.id === it.recipeId); if (!r) continue;
+    const r = recipes.find((x) => x.id === it.recipeId); if (!r || r.restaurant) continue; // takeout has no groceries
     for (const ing of r.ingredients) { const f = ingFood(l, ing); if (f) add(f.key ?? `id:${f.id}`, (ing.servings * it.servings) / r.servings); }
   }
   for (const e of extras) if (e.foodKey && e.servings) add(e.foodKey, e.servings);
@@ -130,7 +133,7 @@ export function buildPrep(plan: RecipePlan | undefined, recipes: Recipe[]): { ta
   for (const [date, items] of Object.entries(plan.days).sort()) {
     const d = dow(date); if (d === 0 || d === 6) continue;
     for (const it of items) {
-      const r = recipes.find((x) => x.id === it.recipeId); if (!r) continue;
+      const r = recipes.find((x) => x.id === it.recipeId); if (!r || r.restaurant) continue; // nothing to prep for takeout
       const perishable = r.ingredients.some((i) => i.food === 'salmon') || (r.id.includes('egg') && r.id !== 'b-egg-muffins');
       const fresh = perishable && d >= 4;
       const k = r.id + (fresh ? ':fresh' : '');

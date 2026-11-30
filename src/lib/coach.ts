@@ -98,7 +98,8 @@ export async function buildContext(today: ISODate): Promise<string> {
   const recentSessions = sessions.filter((s) => s.status === 'done' && s.date >= addDays(today, -14)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const meas = (await db.measurements.toArray()).sort((a, b) => b.date.localeCompare(a.date));
   const momDinner = await getKV('momDinner', { kcal: 850, p: 50 });
-  const [recipes, fl, supps, streak] = await Promise.all([allRecipes(), foodLookup(), suppItems(), streakData(ctx)]);
+  const [allR, fl, supps, streak, favs] = await Promise.all([allRecipes(), foodLookup(), suppItems(), streakData(ctx), getKV<string[]>('recipeFavs', [])]);
+  const recipes = allR.filter((r) => !r.restaurant || favs.includes(r.id));
   const lines = [
     `Athlete: high-school lacrosse goalie, 6'1", ~185 lb, natural. Goal: body recomp (visible abs + V-taper). Goal weight band 180-195 lb; waist is the main metric (target 31-32 in).`,
     `Lifts (1RM): ${(await db.maxes.toArray()).map((m) => `${m.name} ${m.current}`).join(', ')}.`,
@@ -128,7 +129,7 @@ export function modeAPrompt(context: string, request: string, photoNote?: string
 export function aiReady(s: Settings) { return !!s.apiKey && navigator.onLine; }
 
 export interface ApiImage { media_type: string; data: string }
-export async function callClaude(settings: Settings, system: string, messages: { role: 'user' | 'assistant'; content: string }[], images: ApiImage[] = []): Promise<string> {
+export async function callClaude(settings: Settings, system: string, messages: { role: 'user' | 'assistant'; content: string }[], images: ApiImage[] = [], opts: { maxTokens?: number; signal?: AbortSignal } = {}): Promise<string> {
   if (!settings.apiKey) throw new Error('No API key set (Settings > Coach).');
   if (!navigator.onLine) throw new Error("You're offline. The built-in coach needs a connection - use Ask Claude (Mode A) or try again later.");
   const msgs: any[] = messages.map((m, i) => (i === messages.length - 1 && m.role === 'user' && images.length
@@ -137,7 +138,8 @@ export async function callClaude(settings: Settings, system: string, messages: {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': settings.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: settings.model || 'claude-haiku-5-5', max_tokens: 1500, system, messages: msgs }),
+    body: JSON.stringify({ model: settings.model || 'claude-haiku-5-5', max_tokens: opts.maxTokens ?? 1500, system, messages: msgs }),
+    signal: opts.signal,
   });
   if (!res.ok) {
     let detail = '';

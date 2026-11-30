@@ -33,6 +33,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
+        // The receipt reader (Tesseract, ~7 MB) is cached on first use instead of at install.
+        globIgnores: ['**/ocr/**'],
+        runtimeCaching: [{ urlPattern: ({ url }: { url: URL }) => url.pathname.includes('/ocr/'), handler: 'CacheFirst', options: { cacheName: 'recomp-ocr', expiration: { maxEntries: 10 } } }],
       },
     }),
   ],

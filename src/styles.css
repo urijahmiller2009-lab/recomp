@@ -182,3 +182,9 @@ pre.code { white-space: pre-wrap; word-break: break-word; background: #0f1319; b
   * { color: #000 !important; }
 }
 .print-only { display: none; }
+
+/* receipt scanning */
+.spinner { width: 40px; height: 40px; border-radius: 50%; border: 4px solid var(--border); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.big-btn { min-height: 56px; font-size: 17px; }
+.rest-group { margin: 18px 2px 8px; font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 8px; }

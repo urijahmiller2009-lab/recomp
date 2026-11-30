@@ -171,6 +171,7 @@ export interface Settings {
   momPhone?: string; usdaApiKey?: string; lastTab?: string;
   lastOpenDate?: ISODate;
   onboarded?: boolean;
+  keepReceiptPhotos?: boolean;
 }
 
 export interface WaterLog { date: ISODate; oz: number }
@@ -179,7 +180,7 @@ export interface CustomExercise extends ExerciseDef {}
 export interface KV { key: string; value: any }
 
 // ---------- v2: recipes, water, supplements, streaks ----------
-export type RecipeTag = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Pre-practice' | 'Post-lift' | 'Meal-prep friendly' | 'Under 10 min' | 'Packable for school';
+export type RecipeTag = 'Restaurant' | 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Pre-practice' | 'Post-lift' | 'Meal-prep friendly' | 'Under 10 min' | 'Packable for school';
 export interface RecipeIngredient {
   food: string; // seed food key (data/foods.ts) or free text when foodId is set
   foodId?: number; // user-recipe ingredient from the food database
@@ -194,7 +195,12 @@ export interface Recipe {
   ingredients: RecipeIngredient[];
   steps: string[]; storage: string; summary?: string;
   custom?: boolean; macros?: Macros; // macros per serving (computed for custom)
+  restaurant?: RestaurantInfo; // set for takeout orders saved from a receipt
 }
+/** One item on a saved restaurant order (macros are for ONE of the item, before quantity/portion). */
+export interface RestaurantItem { name: string; qty: number; portion: number; modifiers: string[]; foodId?: number; macros: Macros; confidence?: 'high' | 'medium' | 'low'; note?: string; price?: number }
+export interface RestaurantInfo { name: string; items: RestaurantItem[]; timesOrdered: number; lastHad?: ISODate; signature: string; created: number }
+export interface ReceiptPhoto { id?: number; date: ISODate; restaurant: string; recipeId?: string; blob: Blob }
 export interface WaterEntry { id?: number; date: ISODate; oz: number; ts: number }
 export interface SuppItem { id: string; name: string; kind: 'med' | 'supp'; when: 'daily' | 'needProtein' | 'practiceCardio' | 'optional'; note?: string; dose?: string; on: boolean }
 export interface SuppLog { key: string; date: ISODate; itemId: string; takenAt: number }

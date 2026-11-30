@@ -20,6 +20,7 @@ import { usualSlots, logUsual } from '../lib/usual';
 import { isDisliked } from '../data/foods';
 import { StreakCard } from './Streak';
 import { FoodEditor, MyFoods, ScanScreen, NutritionLabel } from './FoodExtra';
+import { ReceiptScreen } from './Receipt';
 import { RecipeBook, RecipeDetail, RecipeEditor, WeeklyPlan, GroceryScreen, PrepScreen, SushiScreen, LikesScreen, ReportsScreen, PantryScreen } from './FoodPlan';
 
 export const FOOD_TABS = [
@@ -34,7 +35,8 @@ export function FoodRouter({ route }: { route: Route }) {
     case 'add': return <AddFood meal={(q.get('meal') as Meal) ?? 'snack'} date={q.get('date') ?? undefined} tab={q.get('tab') ?? undefined} />;
     case 'food': return <FoodEditor id={p[2] === 'new' ? undefined : +p[2]} barcode={q.get('barcode') ?? undefined} />;
     case 'scan': return <ScanScreen meal={(q.get('meal') as Meal) ?? 'snack'} date={q.get('date') ?? undefined} usual={q.get('usual') != null ? +q.get('usual')! : undefined} />;
-    case 'recipes': return <RecipeBook />;
+    case 'receipt': return <ReceiptScreen key={q.toString()} meal={(q.get('meal') as Meal) ?? undefined} date={q.get('date') ?? undefined} editId={q.get('edit') ?? undefined} />;
+    case 'recipes': return <RecipeBook tag={q.get('tag') ?? undefined} />;
     case 'recipe': return p[2] === 'new' || p[3] === 'edit' ? <RecipeEditor id={p[2] === 'new' ? undefined : decodeURIComponent(p[2])} /> : <RecipeDetail id={decodeURIComponent(p[2])} meal={(q.get('meal') as Meal) ?? undefined} date={q.get('date') ?? undefined} servings={q.get('servings') ? +q.get('servings')! : undefined} />;
     case 'plan': return <WeeklyPlan week={q.get('week') ?? 'this'} />;
     case 'myfoods': return <MyFoods />;
@@ -52,6 +54,7 @@ export function FoodHeader({ active }: { active: string }) {
   return (
     <>
       <TopBar title="Food" right={<MoreMenu items={[
+        { label: 'Scan receipt', icon: 'receipt', onClick: () => nav('/food/receipt') },
         { label: 'Sushi Mode', icon: 'bowl', onClick: () => nav('/food/sushi') },
         { label: 'My Foods', icon: 'list', onClick: () => nav('/food/myfoods') },
         { label: 'Prep Day', icon: 'cal', onClick: () => nav('/food/prep') },
@@ -135,10 +138,11 @@ function Meals({ date }: { date?: string }) {
                 </button>
               ))}
             </div>
-            <div className="grid3 mt">
+            <div className="grid2 mt" style={{ gap: 8 }}>
               <button className="btn sm primary" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/add?meal=${m}&date=${d}`)}><Icon name="search" size={16} />Search</button>
-              <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/scan?meal=${m}&date=${d}`)}><Icon name="scan" size={16} />Scan</button>
-              <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => setQaFor(m)}>Quick add</button>
+              <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/scan?meal=${m}&date=${d}`)}><Icon name="scan" size={16} />Scan barcode</button>
+              <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => nav(`/food/receipt?meal=${m}&date=${d}`)}><Icon name="receipt" size={16} />Scan receipt</button>
+              <button className="btn sm" style={{ whiteSpace: 'nowrap', padding: '0 6px' }} onClick={() => setQaFor(m)}><Icon name="plus" size={16} />Quick add</button>
             </div>
             <button className="btn sm ghost block mt" onClick={() => setSuggestFor(m)}><Icon name="book" size={16} />Suggest a meal</button>
           </div>
@@ -409,7 +413,7 @@ function AddFood({ meal: meal0, date, tab: tab0 }: { meal: Meal; date?: string; 
   );
   return (
     <div>
-      <SubHeader title={`Add to ${MEAL_LABEL[meal]}`} right={<button className="icon-btn" onClick={() => nav(`/food/scan?meal=${meal}&date=${d}`)} aria-label="Scan barcode"><Icon name="scan" /></button>} />
+      <SubHeader title={`Add to ${MEAL_LABEL[meal]}`} right={<div className="row" style={{ gap: 6 }}><button className="icon-btn" onClick={() => nav(`/food/receipt?meal=${meal}&date=${d}`)} aria-label="Scan receipt"><Icon name="receipt" /></button><button className="icon-btn" onClick={() => nav(`/food/scan?meal=${meal}&date=${d}`)} aria-label="Scan barcode"><Icon name="scan" /></button></div>} />
       <div className="row mb" style={{ gap: 6 }}>
         <select className="input" value={meal} onChange={(e) => setMeal(e.target.value as Meal)} style={{ flex: 1 }}>{MEALS.map((m) => <option key={m} value={m}>{MEAL_LABEL[m]}</option>)}</select>
         <span className="small muted">{fmtShort(d)}</span>

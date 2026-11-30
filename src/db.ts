@@ -3,7 +3,7 @@ import type {
   Settings, KV, CalEvent, DayOverride, Session, SlotResolution, Target, MaxRecord, TrackedMax, PR, Template,
   Food, DiaryEntry, MealRating, SavedMeal, WeekPlan, SwapLog, PantryItem, GroceryCheck, WeighIn, Measurement,
   Photo, WeeklyCheckin, MacroChange, WaterLog, CoachMsg, CustomExercise,
-  Recipe, WaterEntry, SuppLog, DayCheck, GroceryItem, RecipePlan, UsdaFood,
+  Recipe, WaterEntry, SuppLog, DayCheck, GroceryItem, RecipePlan, UsdaFood, ReceiptPhoto,
 } from './types';
 import { DEFAULT_SCHEDULE, PRELOADED_EVENTS } from './data/schedule';
 import { SEED_FOODS, DEFAULT_DISLIKES, DEFAULT_LIKES } from './data/foods';
@@ -43,6 +43,7 @@ export class RecompDB extends Dexie {
   groceryItems!: Table<GroceryItem, number>;
   recipePlans!: Table<RecipePlan, string>;
   usda!: Table<UsdaFood, number>;
+  receipts!: Table<ReceiptPhoto, number>;
 
   constructor() {
     super('recomp');
@@ -68,6 +69,12 @@ export class RecompDB extends Dexie {
       const st = await tx.table('settings').get('main');
       if (st && st.waterGoal === 90) await tx.table('settings').put({ ...st, waterGoal: 80 });
     });
+    // v3: restaurant meals from receipts. Restaurant meals live in `recipes` (no new index needed);
+    // receipt photos are only kept when "Keep receipt photos" is on.
+    this.version(3).stores({ receipts: '++id, date, recipeId' }).upgrade(async (tx) => {
+      const st = await tx.table('settings').get('main');
+      if (st && st.keepReceiptPhotos === undefined) await tx.table('settings').put({ ...st, keepReceiptPhotos: false });
+    });
   }
 }
 
@@ -89,6 +96,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rotationStart: '2026-11-30',
   heightIn: 73, goalWeightLo: 180, goalWeightHi: 195,
   waistTarget: [31, 32], ratioTarget: [1.55, 1.6],
+  keepReceiptPhotos: false,
 };
 
 export async function seed() {

@@ -17,18 +17,19 @@ import { searchUsda, usdaToFood } from '../lib/fooddb';
 import { nav } from '../lib/router';
 import { askRating } from '../components/RateMeal';
 import { FoodHeader } from './Food';
+import { mealForTime, orderText } from '../lib/receipt';
 
 const wsFor = (today: string, week: string) => (week === 'next' ? weekStart(addDays(today, 7)) : weekStart(today));
 
 // ---------------- Recipe Book ----------------
-export function RecipeBook() {
+export function RecipeBook({ tag: tag0 }: { tag?: string }) {
   const recipes = useLiveQuery(() => allRecipes(), []) ?? [];
   const l = useLiveQuery(() => foodLookup(), []);
   const favs = useLiveQuery(() => favorites(), []) ?? [];
   const ratings = useLiveQuery(() => db.ratings.toArray(), []) ?? [];
   const settings = useLiveQuery(() => db.settings.get('main'), []);
   const [q, setQ] = useState('');
-  const [tag, setTag] = useState<RecipeTag | 'Favorites' | null>(null);
+  const [tag, setTag] = useState<RecipeTag | 'Favorites' | null>((tag0 as RecipeTag) ?? null);
   if (!l || !settings) return <FoodHeader active="recipes" />;
   const xs = recipes.filter((r) => (!q || `${r.name} ${r.ingredients.map((i) => i.amount).join(' ')}`.toLowerCase().includes(q.toLowerCase()))
     && (!tag || (tag === 'Favorites' ? favs.includes(r.id) : r.tags.includes(tag))));
@@ -39,11 +40,23 @@ export function RecipeBook() {
       <div className="pill-nav">
         <button className={`chip ${tag === null ? 'on' : ''}`} onClick={() => setTag(null)}>All</button>
         <button className={`chip ${tag === 'Favorites' ? 'on' : ''}`} onClick={() => setTag('Favorites')}><Icon name="star" size={13} />Favorites</button>
+        <button className={`chip ${tag === 'Restaurant' ? 'on' : ''}`} onClick={() => setTag(tag === 'Restaurant' ? null : 'Restaurant')}><Icon name="receipt" size={13} />Restaurants</button>
         {ALL_TAGS.map((t) => <button key={t} className={`chip ${tag === t ? 'on' : ''}`} onClick={() => setTag(tag === t ? null : t)}>{t}</button>)}
       </div>
       <button className="card row" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/food/plan')}><Icon name="cal" /><div className="grow"><div className="b">Weekly plan (optional)</div><div className="small muted">Put recipes on days; Grocery List and Prep Day build from it</div></div><Icon name="right" /></button>
-      {xs.map((r) => <RecipeCard key={r.id} r={r} l={l} fav={favs.includes(r.id)} rating={ratingOf(ratings, r.id).avg} allowed={recipeAllowed(r, l, settings.dislikes, ratings)} />)}
-      {!xs.length && <Empty>No recipes match.</Empty>}
+      {tag === 'Restaurant' ? (
+        <>
+          <button className="card row" style={{ width: '100%', textAlign: 'left', borderColor: 'rgba(255,138,61,0.45)' }} onClick={() => nav('/food/receipt')}><span className="recipe-icon"><Icon name="receipt" size={26} /></span><div className="grow"><div className="b" style={{ fontSize: 17 }}>Scan receipt</div><div className="small muted">Photo or screenshot of a takeout order becomes a one-tap meal</div></div><Icon name="right" /></button>
+          {[...new Set(xs.map((r) => r.restaurant?.name).filter(Boolean) as string[])].sort().map((name) => (
+            <div key={name}>
+              <div className="rest-group"><Icon name="bowl" size={18} />{name}</div>
+              {xs.filter((r) => r.restaurant?.name === name).sort((a, b) => (b.restaurant!.timesOrdered - a.restaurant!.timesOrdered)).map((r) => <RecipeCard key={r.id} r={r} l={l} fav={favs.includes(r.id)} rating={ratingOf(ratings, r.id).avg} allowed={recipeAllowed(r, l, settings.dislikes, ratings)} />)}
+            </div>
+          ))}
+          {!xs.length && <Empty>No restaurant meals yet. Scan a receipt from your next takeout order.</Empty>}
+        </>
+      ) : xs.map((r) => <RecipeCard key={r.id} r={r} l={l} fav={favs.includes(r.id)} rating={ratingOf(ratings, r.id).avg} allowed={recipeAllowed(r, l, settings.dislikes, ratings)} />)}
+      {!xs.length && tag !== 'Restaurant' && <Empty>No recipes match.</Empty>}
     </div>
   );
 }
@@ -51,7 +64,24 @@ export function RecipeBook() {
 function RecipeCard({ r, l, fav, rating, allowed }: { r: Recipe; l: Awaited<ReturnType<typeof foodLookup>>; fav: boolean; rating: number | null; allowed: boolean }) {
   const m = recipeMacros(r, l);
   const today = useToday();
-  const meal: Meal = r.tags.includes('Breakfast') ? 'breakfast' : r.tags.includes('Lunch') ? 'lunch' : r.tags.includes('Dinner') ? 'dinner' : 'snack';
+  const meal: Meal = r.restaurant ? mealForTime() : r.tags.includes('Breakfast') ? 'breakfast' : r.tags.includes('Lunch') ? 'lunch' : r.tags.includes('Dinner') ? 'dinner' : 'snack';
+  if (r.restaurant) return (
+    <div className="card">
+      <button className="row" style={{ background: 'none', border: 0, padding: 0, width: '100%', textAlign: 'left', color: 'var(--text)', alignItems: 'flex-start' }} onClick={() => nav(`/food/recipe/${r.id}`)}>
+        <span className="recipe-icon"><Icon name="receipt" size={26} /></span>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="b" style={{ fontSize: 17 }}>{r.name}{fav && <span style={{ color: 'var(--fat)' }}> <Icon name="star" size={14} /></span>}</div>
+          <div className="small muted">{r.restaurant.items.map((i) => `${i.qty} ${i.name}`).join(', ')}</div>
+          <div className="row mt" style={{ gap: 12, marginTop: 4 }}><span className="b" style={{ color: 'var(--protein)' }}>{Math.round(m.p)} g protein</span><span className="b">{Math.round(m.kcal)} cal</span><span className="small muted">1 order</span></div>
+          <div className="small muted">{r.restaurant.timesOrdered ? `Ordered ${r.restaurant.timesOrdered} time${r.restaurant.timesOrdered === 1 ? '' : 's'}` : 'Not logged yet'}{r.restaurant.lastHad ? ` | last ${fmtShort(r.restaurant.lastHad)}` : ''}</div>
+        </div>
+      </button>
+      <div className="row mt" style={{ gap: 8 }}>
+        <button className="btn sm grow" onClick={() => nav(`/food/recipe/${r.id}`)}>View order</button>
+        <button className="btn sm primary grow" onClick={async () => { await logRecipe(today, meal, r, 1); toast(`Logged 1 order to ${MEAL_LABEL[meal]}`); askRating({ key: r.id, name: r.name, date: today }); }}>Log it</button>
+      </div>
+    </div>
+  );
   return (
     <div className="card" style={{ opacity: allowed ? 1 : 0.6 }}>
       <button className="row" style={{ background: 'none', border: 0, padding: 0, width: '100%', textAlign: 'left', color: 'var(--text)', alignItems: 'flex-start' }} onClick={() => nav(`/food/recipe/${r.id}`)}>
@@ -86,6 +116,7 @@ export function RecipeDetail({ id, meal: meal0, date, servings: s0 }: { id: stri
   useEffect(() => { if (r && !servings) setServings(r.servings); }, [r]);
   if (!recipes || !l) return null;
   if (!r) return <div><SubHeader title="Recipe" /><Empty>Recipe not found.</Empty></div>;
+  if (r.restaurant) return <RestaurantDetail r={r} fav={favs.includes(r.id)} myRating={ratings.at(-1)?.rating} meal0={meal0} date={date ?? today} />;
   const n = servings || r.servings;
   const k = n / r.servings;
   const m = recipeMacros(r, l);
@@ -138,6 +169,62 @@ export function RecipeDetail({ id, meal: meal0, date, servings: s0 }: { id: stri
           <button className="btn primary" disabled={!logN} onClick={async () => { await logRecipe(date ?? today, meal, r, +logN); toast('Logged'); setLogOpen(false); askRating({ key: r.id, name: r.name, date: date ?? today }); }}>Log to {MEAL_LABEL[meal]}</button>
         </div>
       </Sheet>
+    </div>
+  );
+}
+
+function RestaurantDetail({ r, fav, myRating, meal0, date }: { r: Recipe; fav: boolean; myRating?: number; meal0?: Meal; date: string }) {
+  const info = r.restaurant!;
+  const m = r.macros ?? { kcal: 0, p: 0, c: 0, f: 0 };
+  const [meal, setMeal] = useState<Meal>(meal0 ?? mealForTime());
+  const [orders, setOrders] = useState(1);
+  const photos = useLiveQuery(() => db.receipts.where('recipeId').equals(r.id).toArray(), [r.id]) ?? [];
+  const urls = useMemo(() => photos.map((p) => URL.createObjectURL(p.blob)), [photos]);
+  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  const today = useToday();
+  return (
+    <div>
+      <SubHeader title={info.name} right={<button className="icon-btn" onClick={() => nav(`/food/receipt?edit=${encodeURIComponent(r.id)}`)} aria-label="Edit order"><Icon name="edit" /></button>} />
+      <div className="card accent">
+        <div className="b" style={{ fontSize: 17 }}>{r.name}</div>
+        <div className="small muted">1 order | {info.timesOrdered ? `ordered ${info.timesOrdered} time${info.timesOrdered === 1 ? '' : 's'}` : 'not logged yet'}{info.lastHad ? ` | last had ${fmtShort(info.lastHad)}` : ''}</div>
+        <div className="grid4 mt center">
+          <div><div className="big-key" style={{ fontSize: 26, color: 'var(--protein)' }}>{Math.round(m.p)}</div><div className="small muted">g protein</div></div>
+          <div><div className="big-key" style={{ fontSize: 26 }}>{Math.round(m.kcal)}</div><div className="small muted">cal</div></div>
+          <div><div className="big-key" style={{ fontSize: 26, color: 'var(--carbs)' }}>{Math.round(m.c)}</div><div className="small muted">g carbs</div></div>
+          <div><div className="big-key" style={{ fontSize: 26, color: 'var(--fat)' }}>{Math.round(m.f)}</div><div className="small muted">g fat</div></div>
+        </div>
+        <div className="small muted center">per order{info.items.some((i) => i.confidence) ? ' (estimates)' : ''}</div>
+      </div>
+      <div className="card col">
+        <div className="row between"><span className="b">Log</span>
+          <div className="row" style={{ gap: 6 }}>{[0.5, 1, 1.5].map((n) => <button key={n} className={`btn sm ${orders === n ? 'primary' : ''}`} onClick={() => setOrders(n)}>{n} order{n === 1 ? '' : 's'}</button>)}</div></div>
+        <select className="input" value={meal} onChange={(e) => setMeal(e.target.value as Meal)}>{MEALS.map((x) => <option key={x} value={x}>{MEAL_LABEL[x]}</option>)}</select>
+        <button className="btn primary block big-btn" onClick={async () => { await logRecipe(date, meal, r, orders); toast(`Logged ${orders} order${orders === 1 ? '' : 's'} to ${MEAL_LABEL[meal]}`); askRating({ key: r.id, name: r.name, date }); }}><Icon name="plus" size={18} />Log {Math.round(m.kcal * orders)} cal, {Math.round(m.p * orders)} g protein</button>
+      </div>
+      <div className="row mb" style={{ gap: 8 }}>
+        <button className={`btn sm ${fav ? 'primary' : ''}`} onClick={() => toggleFavorite(r.id)}><Icon name="star" size={16} />Favorite</button>
+        <div className="row grow" style={{ gap: 4, justifyContent: 'flex-end' }}>{[1, 2, 3, 4, 5].map((x) => <button key={x} className={`btn sm ${myRating === x ? 'primary' : ''}`} style={{ padding: '0 10px' }} onClick={async () => { await db.ratings.add({ key: r.id, name: r.name, date: today, rating: x, tags: [] }); toast('Rated'); }}>{x}</button>)}</div>
+      </div>
+      {!fav && <div className="small muted mb">Restaurant meals only show up in "Suggest a meal" when you favorite them.</div>}
+      <div className="card">
+        <h2 className="mb">Order it like this</h2>
+        <ol style={{ paddingLeft: 22, margin: 0 }}>{orderText(info.items).map((t, i) => <li key={i} style={{ fontSize: 17, lineHeight: 1.5, marginBottom: 8 }}>{t}</li>)}</ol>
+      </div>
+      <div className="card">
+        <h2 className="mb">Items</h2>
+        <div className="list">{info.items.map((it, i) => { const k = it.qty * it.portion; return (
+          <div key={i} className="li" style={{ alignItems: 'flex-start' }}>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 16 }}>{it.qty} x {it.name}{it.portion !== 1 ? ` (${Math.round(it.portion * 100)}%)` : ''}</div>
+              {it.modifiers.length > 0 && <div className="small muted">{it.modifiers.join(', ')}</div>}
+              {it.note && <div className="small muted">{it.confidence ? `Estimate (${it.confidence}): ` : ''}{it.note}</div>}
+            </div>
+            <div className="right"><div className="b num">{Math.round(it.macros.kcal * k)} cal</div><div className="small num" style={{ color: 'var(--protein)' }}>{Math.round(it.macros.p * k)} g P</div></div>
+          </div>); })}</div>
+        <div className="small muted mt">Each item is also in My Foods as "{info.name} - ..." so you can mix and match.</div>
+      </div>
+      {urls.length > 0 && <div className="card"><h2 className="mb">Receipt</h2><div className="row wrap" style={{ gap: 8 }}>{urls.map((u, i) => <img key={i} src={u} alt="Receipt" style={{ maxWidth: '100%', borderRadius: 10 }} />)}</div></div>}
     </div>
   );
 }

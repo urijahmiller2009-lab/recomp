@@ -1,3 +1,4 @@
+import { warmOcr, ocrWarmed, stopOcr } from './lib/receipt';
 import { useEffect, useRef } from 'react';
 import { useRoute, nav } from './lib/router';
 import { Icon } from './components/Icon';
@@ -45,6 +46,8 @@ export function App() {
   const hiddenAt = useRef<number | null>(null);
 
   useEffect(() => { if (TAB_IDS.includes(top)) store.set('lastTab', top); }, [top]);
+  // once, in the background: download the on-device receipt reader so Scan receipt works offline
+  useEffect(() => { const t = setTimeout(() => { if (navigator.onLine && !ocrWarmed()) warmOcr().then(() => stopOcr()); }, 12000); return () => clearTimeout(t); }, []);
   // New day -> back to today everywhere. Returning after 15+ min in the background also resets to today.
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } stripDate(); }, [today]);

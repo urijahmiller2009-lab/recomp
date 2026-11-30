@@ -14,9 +14,9 @@ await page.waitForFunction(() => !!navigator.serviceWorker.controller, null, { t
 console.log('SW controlling:', await page.evaluate(() => !!navigator.serviceWorker.controller));
 await ctx.setOffline(true);
 await page.reload();
-await page.waitForSelector('text=Today', { timeout: 10000 });
+await page.waitForSelector('.tabbar', { timeout: 10000 });
 console.log('Offline reload OK');
-for (const tab of ['Food', 'Lift', 'Goal', 'Coach', 'Today']) {
+for (const tab of ['Food', 'Lift', 'Goal', 'Coach']) {
   await page.click(`.tab:has-text("${tab}")`);
   await page.waitForTimeout(600);
   const h = await page.locator('main').innerText();

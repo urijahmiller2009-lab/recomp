@@ -1,3 +1,4 @@
+import { warmOcr, ocrWarmed } from '../lib/receipt';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getKV, setKV } from '../db';
@@ -59,11 +60,27 @@ function FoodSettings({ s, put }: { s: Settings; put: (p: Partial<Settings>) => 
         <input className="input" placeholder="api.data.gov key" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" />
         <button className="btn" onClick={() => { put({ usdaApiKey: key.trim() || undefined }); toast('Saved'); }}>Save key</button>
       </div>
+      <div className="card col">
+        <div className="b">Receipts</div>
+        <label className="row between"><span className="small">Keep receipt photos<br /><span className="muted">Off: only the items are saved, the photo is thrown away after review.</span></span><input type="checkbox" checked={!!s.keepReceiptPhotos} onChange={(e) => put({ keepReceiptPhotos: e.target.checked })} style={{ width: 24, height: 24, flex: 'none' }} /></label>
+        <OcrStatus />
+      </div>
       <div className="card list">
         <Row label="Water goal (oz)"><NumInput value={s.waterGoal} onChange={(v) => v !== '' && put({ waterGoal: v })} /></Row>
         <Row label="Water goal, practice days"><NumInput value={s.waterGoalPractice} onChange={(v) => v !== '' && put({ waterGoalPractice: v })} /></Row>
       </div>
       <button className="card row between" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/food/likes')}><div><div className="b">Likes & dislikes</div><div className="small muted">Foods the suggestions and Coach must follow</div></div><Icon name="right" /></button>
+    </div>
+  );
+}
+
+function OcrStatus() {
+  const [ready, setReady] = useState(ocrWarmed());
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="row between">
+      <span className="small">Receipt reader on this phone<br /><span className="muted">{ready ? 'Ready, works in airplane mode.' : 'Downloads once (about 7 MB), then works offline.'}</span></span>
+      {!ready && <button className="btn sm" disabled={busy || !navigator.onLine} onClick={async () => { setBusy(true); setReady(await warmOcr()); setBusy(false); }}>{busy ? 'Getting it...' : 'Get it now'}</button>}
     </div>
   );
 }
