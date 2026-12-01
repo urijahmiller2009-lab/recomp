@@ -1,17 +1,13 @@
-import { warmOcr, ocrWarmed, stopOcr } from './lib/receipt';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useRoute, nav } from './lib/router';
 import { Icon } from './components/Icon';
 import { UpdateBanner } from './components/UpdateBanner';
 import { useToast, useToday } from './lib/hooks';
-import { RatingHost } from './components/RateMeal';
-import { FoodRouter } from './screens/Food';
-import { LiftRouter } from './screens/Lift';
-import { GoalRouter } from './screens/Goal';
-import { CoachScreen } from './screens/Coach';
-import { SettingsScreen } from './screens/Settings';
-import { MilestoneHost } from './screens/Streak';
-import { SleepHost } from './screens/Today5';
+// each tab loads only when it's opened
+const FoodRouter = lazy(() => import('./screens/Food').then((m) => ({ default: m.FoodRouter })));
+const LiftRouter = lazy(() => import('./screens/Lift').then((m) => ({ default: m.LiftRouter })));
+const ProgressRouter = lazy(() => import('./screens/Progress').then((m) => ({ default: m.ProgressRouter })));
+const SettingsScreen = lazy(() => import('./screens/Settings').then((m) => ({ default: m.SettingsScreen })));
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { setMealTimesCache } from './lib/defaults';
@@ -20,8 +16,7 @@ import { setSoundOn } from './lib/hooks';
 const TABS = [
   { id: 'food', label: 'Food', icon: 'food' },
   { id: 'lift', label: 'Lift', icon: 'lift' },
-  { id: 'goal', label: 'Goal', icon: 'goal' },
-  { id: 'coach', label: 'Coach', icon: 'coach' },
+  { id: 'progress', label: 'Progress', icon: 'goal' },
 ];
 const TAB_IDS = TABS.map((t) => t.id);
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
@@ -39,7 +34,8 @@ function stripDate() {
 (() => {
   const h = location.hash.replace(/^#\/?/, '');
   const top = h.split(/[/?]/)[0];
-  if (!h || !TAB_IDS.includes(top) && top !== 'settings') history.replaceState(null, '', `#/${store.get('lastTab') ?? 'food'}`);
+  const last = store.get('lastTab');
+  if (!h || !TAB_IDS.includes(top) && top !== 'settings') history.replaceState(null, '', `#/${last && TAB_IDS.includes(last) ? last : 'food'}`);
   else stripDate();
 })();
 
@@ -53,8 +49,6 @@ export function App() {
   useEffect(() => { setMealTimesCache(settings?.mealTimes); setSoundOn(settings?.soundOn !== false); }, [settings?.mealTimes, settings?.soundOn]);
 
   useEffect(() => { if (TAB_IDS.includes(top)) store.set('lastTab', top); }, [top]);
-  // once, in the background: download the on-device receipt reader so Scan receipt works offline
-  useEffect(() => { const t = setTimeout(() => { if (navigator.onLine && !ocrWarmed()) warmOcr().then(() => stopOcr()); }, 12000); return () => clearTimeout(t); }, []);
   // New day -> back to today everywhere. Returning after 15+ min in the background also resets to today.
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } stripDate(); }, [today]);
@@ -82,15 +76,14 @@ export function App() {
   let screen;
   switch (top) {
     case 'lift': screen = <LiftRouter route={route} />; break;
-    case 'goal': screen = <GoalRouter route={route} />; break;
-    case 'coach': screen = <CoachScreen route={route} />; break;
+    case 'progress': case 'goal': screen = <ProgressRouter route={route} />; break;
     case 'settings': screen = <SettingsScreen route={route} />; break;
     default: screen = <FoodRouter route={route} />;
   }
   return (
     <>
       <UpdateBanner />
-      <main className="app">{screen}</main>
+      <main className="app"><Suspense fallback={null}>{screen}</Suspense></main>
       <nav className="tabbar">
         <div className="tabbar-inner">
           {TABS.map((t) => (
@@ -100,9 +93,6 @@ export function App() {
           ))}
         </div>
       </nav>
-      <RatingHost />
-      <MilestoneHost />
-      <SleepHost />
       {msg && <div className="toast" role="status"><span>{msg.text}</span>{msg.action && <button className="undo" onClick={() => { msg.action!.run(); closeToast(); }}>{msg.action.label}</button>}</div>}
     </>
   );

@@ -24,42 +24,44 @@ export function LoggerScreen({ id }: { id: number }) {
   );
 }
 
-export function RestTimer({ rest, onDone, onAdd }: { rest: { end: number; total: number }; onDone: () => void; onAdd: (n: number) => void }) {
-  const [now, setNow] = useState(Date.now());
-  const fired = useRef(false);
-  useEffect(() => { fired.current = false; const id = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(id); }, [rest.end]);
-  const left = Math.max(0, Math.ceil((rest.end - now) / 1000));
-  useEffect(() => { if (left === 0 && !fired.current) { fired.current = true; beep(3); setTimeout(onDone, 1500); } }, [left]);
-  return (
-    <div className="rest-float card accent" style={{ marginBottom: 0 }}>
-      <div className="row between">
-        <div><div className="tiny muted">Rest</div><div className="h num" style={{ fontSize: 30, fontWeight: 700 }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div></div>
-        <div className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => onAdd(-15)}>-15</button><button className="btn sm" onClick={() => onAdd(30)}>+30</button><button className="btn sm primary" onClick={onDone}>Skip</button></div>
-      </div>
-      <div className="bar mt"><i style={{ width: `${(left / rest.total) * 100}%` }} /></div>
-    </div>
-  );
-}
-
+const CATS: [string, string][] = [['all', 'All'], ['push', 'Push'], ['pull', 'Pull'], ['legs', 'Legs'], ['shoulders', 'Shoulders'], ['arms', 'Arms'], ['core', 'Core'], ['fullBody', 'Full body'], ['cardio', 'Cardio'], ['mobility', 'Mobility']];
 export function AddExerciseSheet({ open, onClose, names, onAdd, maxes }: { open: boolean; onClose: () => void; names: string[]; onAdd: (name: string, pct?: string) => void; maxes: { exId: string; name: string; current: number }[] }) {
-  const [name, setName] = useState('');
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState('all');
   const [pct, setPct] = useState('');
-  useEffect(() => { if (open) { setName(''); setPct(''); } }, [open]);
-  const sugg = name.length >= 1 ? names.filter((n) => n.toLowerCase().includes(name.toLowerCase())).slice(0, 8) : [];
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => { if (open) { setQ(''); setPct(''); setPicked(null); setCat('all'); } }, [open]);
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const lib = Object.values(EX_BY_ID);
+  const hits = lib.filter((e) => (cat === 'all' || e.category === cat) && words.every((w) => `${e.name} ${(e.aliases ?? []).join(' ')} ${e.equip}`.toLowerCase().includes(w)))
+    .sort((a, b) => a.name.localeCompare(b.name)).slice(0, 60);
+  const extra = q && !lib.some((e) => e.name.toLowerCase() === q.toLowerCase()) ? names.filter((n) => n.toLowerCase().includes(q.toLowerCase()) && !lib.some((e) => e.name === n)).slice(0, 5) : [];
   const p = pct ? parsePct(pct) : null;
-  const def = name ? findExercise(name) : null;
+  const def = picked ? findExercise(picked) : null;
   const max = def ? maxes.find((m) => m.exId === def.id) : null;
   return (
-    <Sheet open={open} onClose={onClose} title="Add exercise">
-      <div className="col">
-        <input className="input" placeholder="Exercise name (e.g. Bench press)" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-        {sugg.length > 0 && !names.includes(name) && <div className="row wrap" style={{ gap: 6 }}>{sugg.map((n) => <button key={n} className="chip" onClick={() => setName(n)}>{n}</button>)}</div>}
-        <input className="input" placeholder='Optional: sets like "5 x 3 @ 75%"' value={pct} onChange={(e) => setPct(e.target.value)} />
-        {pct && !p && <div className="tiny" style={{ color: 'var(--fat)' }}>Use the format 5 x 3 @ 75% (or 3 x 8).</div>}
-        {p?.pct && (max ? <div className="small">{p.pct}% of {max.current} = <b>{pctWeight(max.current, p.pct)} lb</b>, per side on a 45 lb bar: {platesPerSide(pctWeight(max.current, p.pct)).plates.join(' + ') || 'empty bar'}</div>
-          : <div className="small muted">No max saved for this exercise. Add one in Maxes to use percentages.</div>)}
-        <button className="btn primary" disabled={!name.trim() || (!!pct && !p)} onClick={() => onAdd(name.trim(), pct || undefined)}>Add</button>
-      </div>
+    <Sheet open={open} onClose={onClose} title={picked ?? 'Add exercise'}>
+      {!picked ? (
+        <div className="col">
+          <div className="search"><Icon name="search" size={18} /><input placeholder="Search 300+ exercises" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search exercises" /></div>
+          <div className="pill-nav">{CATS.map(([v, l]) => <button key={v} className={`chip ${cat === v ? 'on' : ''}`} onClick={() => setCat(v)}>{l}</button>)}</div>
+          <div className="group-body" style={{ maxHeight: '52dvh', overflowY: 'auto' }}>
+            {hits.map((e) => <button key={e.id} className="row-item" onClick={() => setPicked(e.name)}><div className="grow"><div>{e.name}</div><div className="sub">{e.equip}{e.muscles[0] ? `, ${e.muscles.slice(0, 2).join(', ')}` : ''}</div></div></button>)}
+            {extra.map((n) => <button key={n} className="row-item" onClick={() => setPicked(n)}><div className="grow">{n}</div><span className="sub">yours</span></button>)}
+            {q && !hits.length && !extra.length && <button className="row-item" onClick={() => setPicked(q.trim())}><Icon name="plus" size={18} /><div className="grow">Add "{q.trim()}" as a new exercise</div></button>}
+          </div>
+        </div>
+      ) : (
+        <div className="col">
+          {def?.howTo && <div className="small muted">{def.howTo}</div>}
+          <input className="input" placeholder='Optional: sets like "5 x 3 @ 75%"' value={pct} onChange={(e) => setPct(e.target.value)} />
+          {pct && !p && <div className="tiny" style={{ color: 'var(--fat)' }}>Use the format 5 x 3 @ 75% (or 3 x 8).</div>}
+          {p?.pct && (max ? <div className="small">{p.pct}% of {max.current} = <b>{pctWeight(max.current, p.pct)} lb</b>, per side on a 45 lb bar: {platesPerSide(pctWeight(max.current, p.pct)).plates.join(' + ') || 'empty bar'}</div>
+            : <div className="small muted">No max saved for this exercise. Add one in Maxes to use percentages.</div>)}
+          <button className="btn primary" disabled={!!pct && !p} onClick={() => onAdd(picked, pct || undefined)}>Add to workout</button>
+          <button className="btn ghost" onClick={() => setPicked(null)}>Back</button>
+        </div>
+      )}
     </Sheet>
   );
 }

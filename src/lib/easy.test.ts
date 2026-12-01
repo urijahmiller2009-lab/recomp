@@ -1,36 +1,9 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { todayChecks, isPerfect } from './checks';
 import { mealForTime, lastServings, rankByTimeOfDay, waterOrder, repLow } from './defaults';
 import { db } from '../db';
 import { undoable, undoLast, undoDepth, _resetUndo } from './undo';
-import { nextCursor, firstUndone } from '../screens/GymMode';
-import type { DiaryEntry, ExerciseLog } from '../types';
-
-const base = { workoutDone: false, protein: 0, waterOz: 0, waterGoal: 80, meals: [] as any[], sleepLogged: false };
-
-describe("today's 5 checkmarks", () => {
-  it('each circle checks on its own rule', () => {
-    const c = todayChecks({ ...base, protein: 120, waterOz: 40 });
-    expect(c.map((x) => x.label)).toEqual(['Workout', 'Protein', 'Water', 'Food', 'Sleep']);
-    expect(c.every((x) => !x.done)).toBe(true);
-    expect(c[1].progress).toBeCloseTo(0.75);
-    expect(c[2].progress).toBeCloseTo(0.5);
-    const d = todayChecks({ workoutDone: true, protein: 160, waterOz: 80, waterGoal: 80, meals: ['breakfast', 'lunch', 'dinner'], sleepLogged: true });
-    expect(d.every((x) => x.done)).toBe(true);
-    expect(isPerfect(d)).toBe(true);
-  });
-  it('protein checks at 160 g, water at the day goal', () => {
-    expect(todayChecks({ ...base, protein: 159.9 })[1].done).toBe(false);
-    expect(todayChecks({ ...base, protein: 160 })[1].done).toBe(true);
-    expect(todayChecks({ ...base, waterOz: 99, waterGoal: 100 })[2].done).toBe(false);
-  });
-  it('food = breakfast, lunch and dinner, or any 3 meals', () => {
-    expect(todayChecks({ ...base, meals: ['breakfast', 'lunch', 'lunch'] })[3].done).toBe(false);
-    expect(todayChecks({ ...base, meals: ['breakfast', 'snack', 'dinner'] })[3].done).toBe(true);
-    expect(todayChecks({ ...base, meals: ['breakfast', 'lunch', 'dinner'] })[3].done).toBe(true);
-  });
-});
+import type { DiaryEntry } from '../types';
 
 describe('meal by time of day', () => {
   const at = (h: number, m = 0) => new Date(2026, 10, 30, h, m);
@@ -102,22 +75,18 @@ describe('undo stack', () => {
   });
 });
 
-describe('gym mode set order', () => {
-  const ex = (n: number, group?: string, done = 0): ExerciseLog => ({ exId: `e${n}`, name: `E${n}`, group, sets: [0, 1].map((i) => ({ w: 100, r: 8, done: i < done })) });
-  it('finishes an exercise, then moves on, with rest', () => {
-    const s = { exercises: [ex(1, undefined, 1), ex(2)] };
-    expect(firstUndone(s)).toEqual({ ei: 0, si: 1 });
-    expect(nextCursor(s, 0)).toEqual({ next: { ei: 0, si: 1 }, rest: true });
-    const s2 = { exercises: [ex(1, undefined, 2), ex(2)] };
-    expect(nextCursor(s2, 0)).toEqual({ next: { ei: 1, si: 0 }, rest: true });
+
+import { bodyComp, weightNear } from './bodycomp';
+describe('body composition', () => {
+  it('lean, fat and RMR from weight + body fat', () => {
+    const t = bodyComp([{ date: '2026-12-01', bodyFatPct: 15, bfSource: 'Bod Pod' }], [{ date: '2026-12-01', lb: 186 }])[0];
+    expect(t.lean).toBeCloseTo(158.1, 1);
+    expect(t.fat).toBeCloseTo(27.9, 1);
+    expect(t.rmr).toBe(Math.round(370 + 21.6 * (158.1 / 2.20462)));
+    expect(t.source).toBe('Bod Pod');
   });
-  it('supersets alternate, resting after each round', () => {
-    const s = { exercises: [ex(1, 'A', 1), ex(2, 'A', 0), ex(3)] };
-    expect(nextCursor(s, 0)).toEqual({ next: { ei: 1, si: 0 }, rest: false });
-    const s2 = { exercises: [ex(1, 'A', 1), ex(2, 'A', 1), ex(3)] };
-    expect(nextCursor(s2, 1)).toEqual({ next: { ei: 0, si: 1 }, rest: true });
-    const s3 = { exercises: [ex(1, 'A', 2), ex(2, 'A', 2), ex(3)] };
-    expect(nextCursor(s3, 1).next).toEqual({ ei: 2, si: 0 });
+  it('uses the closest weigh-in within a week', () => {
+    expect(weightNear([{ date: '2026-11-28', lb: 187 }, { date: '2026-12-10', lb: 190 }], '2026-12-01')).toBe(187);
+    expect(weightNear([{ date: '2026-11-01', lb: 187 }], '2026-12-01')).toBeUndefined();
   });
-  it('returns null when everything is done', () => { expect(nextCursor({ exercises: [ex(1, undefined, 2)] }, 0).next).toBeNull(); });
 });

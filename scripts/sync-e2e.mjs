@@ -24,16 +24,18 @@ const server = async () => (await fetch(`${MOCK}/debug`)).json();
 const until = async (fn, ms = 15000) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { try { if (await fn()) return true; } catch { /* retry */ } await new Promise((r) => setTimeout(r, 300)); } return false; };
 const closeSheets = async (p) => { for (let i = 0; i < 4 && (await p.locator('.sheet').count()); i++) { await p.keyboard.press('Escape'); await p.waitForTimeout(200); } };
 const quickAdd = async (p, meal, name, protein) => {
-  await p.locator(`#meal-${meal} button:has-text("Quick add")`).first().click();
-  await p.fill('.sheet input[placeholder]', name); await p.fill('.sheet label:has-text("Protein g") input', String(protein));
-  await p.click('.sheet button:text-is("Log")'); await p.waitForTimeout(500); await closeSheets(p);
+  await p.click(`[data-testid=add-${meal}]`); await p.waitForSelector('.search input');
+  await p.fill('.search input', 'zz'); await p.waitForTimeout(300);
+  await p.click('.row-item:has-text("Quick add calories")');
+  await p.fill('.sheet input[placeholder^="Name"]', name); await p.fill('.sheet label:has-text("Protein g") input', String(protein));
+  await p.click('.sheet button:has-text("Log to")'); await p.waitForTimeout(500); await closeSheets(p);
+  await p.waitForSelector(`#meal-${meal}`);
 };
 const pullNow = (p) => p.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
 // ---------- phone: has data before signing in ----------
 await phone.goto(BASE); await phone.waitForSelector('.tabbar'); await phone.waitForTimeout(1500); await closeSheets(phone);
 await phone.waitForFunction(() => !document.body.innerText.includes('Setting up the offline food database'), null, { timeout: 60000 });
-check('signed out: banner "Sign in to sync with your computer"', await phone.locator('text=Sign in to sync with your computer').count() === 1);
 await quickAdd(phone, 'breakfast', 'Eggs and toast', 32);
 await phone.goto(BASE + '#/settings/account'); await phone.waitForSelector('[data-testid=sign-in]');
 await phone.click('button:has-text("Create an account")');
@@ -48,9 +50,8 @@ await phone.screenshot({ path: `${SHOTS}/sync-1-account.png` });
 
 // ---------- phone: log in airplane mode, then reconnect ----------
 await phone.goto(BASE + '#/food'); await phone.waitForSelector('#meal-lunch');
-await phoneCtx.setOffline(true); await phone.waitForTimeout(300);
+await phoneCtx.setOffline(true); await phone.evaluate(() => dispatchEvent(new Event('offline'))); await phone.waitForTimeout(300);
 await quickAdd(phone, 'lunch', 'Airplane mode wrap', 40);
-check('offline status icon', await until(async () => (await phone.locator('[data-testid=sync-badge]').getAttribute('data-state')) === 'offline', 4000));
 await phone.waitForTimeout(2500);
 check('not uploaded while offline', !((await server()).fit_food_log ?? []).some((r) => r.custom_name === 'Airplane mode wrap'));
 await phoneCtx.setOffline(false);
@@ -64,13 +65,13 @@ await comp.keyboard.press('Enter'); // Enter submits on the computer
 await comp.waitForTimeout(4000); // first sync downloads, then the app reloads on the downloaded data
 await comp.goto(BASE + '#/food'); await comp.waitForSelector('#meal-lunch'); await comp.waitForTimeout(1200); await closeSheets(comp);
 check('computer shows the phone\'s food (incl. the airplane-mode one)', await until(async () => /Airplane mode wrap/.test(await comp.locator('#meal-lunch').first().innerText()) && /Eggs and toast/.test(await comp.locator('#meal-breakfast').first().innerText())));
-check('computer: two columns (meals left, rings + water right)', await comp.locator('.meals-wide > aside').isVisible());
+check('computer: centered column', (await comp.locator('main.app').evaluate((el) => el.getBoundingClientRect().width)) <= 560);
 await comp.screenshot({ path: `${SHOTS}/sync-2-computer.png` });
 
 // ---------- edit on the computer -> phone updates ----------
-await comp.locator('#meal-lunch .li:has-text("Airplane mode wrap")').first().click();
-await comp.selectOption('.sheet select', 'dinner');
-await comp.keyboard.press('Enter'); // Enter saves in a sheet
+await comp.locator('#meal-lunch .row-item:has-text("Airplane mode wrap")').first().click();
+await comp.click('.sheet .seg button:has-text("Dinner")');
+await comp.click('.sheet button:has-text("Save")');
 await comp.waitForTimeout(500);
 
 check('computer edit uploads', await until(async () => ((await server()).fit_food_log ?? []).some((r) => r.custom_name === 'Airplane mode wrap' && r.meal === 'dinner')));
@@ -83,7 +84,7 @@ check('water reaches the server', await until(async () => ((await server()).fit_
 await phone.click('.toast .undo');
 check('undo is synced as a delete', await until(async () => ((await server()).fit_water_log ?? []).every((r) => r.deleted_at)));
 await pullNow(comp);
-check('computer water back to 0', await until(async () => /Water 0 \//.test(await comp.locator('.meals-wide > aside').innerText())));
+check('computer water back to 0', await until(async () => /0 \/ \d+ oz/.test(await comp.locator('#water').innerText())));
 
 // ---------- sign out keeps working locally ----------
 await phone.goto(BASE + '#/settings/account'); await phone.click('button:has-text("Sign out")');

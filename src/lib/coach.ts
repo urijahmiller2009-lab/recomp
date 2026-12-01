@@ -11,7 +11,7 @@ import { validateAiWeight } from './progression';
 import { stepFor } from './lift';
 import { ratingOf } from './food';
 import { allRecipes, foodLookup, recipeMacros } from './recipes';
-import { suppItems, streakData } from './daydata';
+import { suppItems } from './daydata';
 import type { Recipe } from '../types';
 
 export const SAFETY_RULES = `Rules you must follow:
@@ -98,7 +98,7 @@ export async function buildContext(today: ISODate): Promise<string> {
   const recentSessions = sessions.filter((s) => s.status === 'done' && s.date >= addDays(today, -14)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const meas = (await db.measurements.toArray()).sort((a, b) => b.date.localeCompare(a.date));
   const momDinner = await getKV('momDinner', { kcal: 850, p: 50 });
-  const [allR, fl, supps, streak, favs] = await Promise.all([allRecipes(), foodLookup(), suppItems(), streakData(ctx), getKV<string[]>('recipeFavs', [])]);
+  const [allR, fl, supps, favs] = await Promise.all([allRecipes(), foodLookup(), suppItems(), getKV<string[]>('recipeFavs', [])]);
   const recipes = allR.filter((r) => !r.restaurant || favs.includes(r.id));
   const lines = [
     `Athlete: high-school lacrosse goalie, 6'1", ~185 lb, natural. Goal: body recomp (visible abs + V-taper). Goal weight band 180-195 lb; waist is the main metric (target 31-32 in).`,
@@ -114,7 +114,6 @@ export async function buildContext(today: ISODate): Promise<string> {
     `Disliked meals (rated 1-2): ${rated.filter((r) => (r.avg ?? 5) <= 2).map((r) => r.name).join(', ') || 'none'}.`,
     `Recipe Book (recipe_id: name - protein/cal per serving - tags): ${recipes.map((r) => { const m = recipeMacros(r, fl); return `${r.id}: ${r.name} - ${Math.round(m.p)} g/${Math.round(m.kcal)} cal - ${r.tags.join('/')}`; }).join('; ')}.`,
     `Supplements & meds list (defer to his doctor on medication): ${supps.filter((x) => x.on).map((x) => x.name).join(', ')}.`,
-    `Current on-plan streak: ${streak.main.current} days (longest ${streak.main.longest}).`,
     `Recent lifts: ${recentSessions.map((s) => `${s.date} ${s.name}: ${s.exercises.filter((e) => e.sets.some((x) => x.done)).map((e) => `${e.name} ${e.sets.filter((x) => x.done).map((x) => `${x.w}x${x.r}`).join('/')}`).join('; ')}`).join(' | ') || 'none yet'}.`,
     `Next-time targets: ${targets.slice(0, 15).map((x) => `${x.exId} ${x.weight}x${x.reps}`).join(', ') || 'none yet'}.`,
     `Body: 7-day avg weight ${rollingAvg(weighIns, today)?.toFixed(1) ?? 'n/a'} lb; latest waist ${meas.find((m) => m.waist)?.waist ?? 'n/a'} in; shoulders ${meas.find((m) => m.shoulders)?.shoulders ?? 'n/a'} in.`,
@@ -179,7 +178,7 @@ export async function sessionReviewRequest(s: Session): Promise<string> {
     return `${e.exId} (${e.name}): today ${e.sets.filter((x) => x.done).map((x) => `${x.w}x${x.r}`).join(', ')}; previous: ${h.map((x) => `${x.date} ${x.sets.map((y) => `${y.w}x${y.r}`).join('/')}`).join(' | ') || 'first time'}`;
   });
   const r = s.readiness;
-  return `Review my finished workout (${s.name}, ${s.date}). Rules: 2 sets x 7-10 reps, tempo 3-1-1-0, close to failure, double progression (both sets 10+ -> add weight, target 7-8; inside 7-10 -> same weight +1 rep; under 7 twice -> drop 5-10%). Never more than +10% or +10 lb per session, never below 70% of last weight.\nReadiness: sleep ${r?.sleep ?? '?'} h, soreness ${r?.soreness ?? '?'}/5, energy ${r?.energy ?? '?'}/5, pain ${r?.pain ? 'YES: ' + (r.painNote ?? '') : 'no'}${r?.whoopRecovery != null ? `, WHOOP recovery ${r.whoopRecovery}%` : ''}.\n${hist.join('\n')}\nReturn type "session_review" with a next-time target for every exercise (use the exercise_id exactly as given) and an optional note about the upcoming schedule (games, tournaments, travel).`;
+  return `Review my finished workout (${s.name}, ${s.date}). Rules: 2 sets x 7-10 reps, tempo 3-1-1-0, close to failure, double progression (both sets 10+ -> add weight, target 7-8; inside 7-10 -> same weight +1 rep; under 7 twice -> drop 5-10%). Never more than +10% or +10 lb per session, never below 70% of last weight.\nReadiness: sleep ${r?.sleep ?? '?'} h, soreness ${r?.soreness ?? '?'}/5, energy ${r?.energy ?? '?'}/5, pain ${r?.pain ? 'YES: ' + (r.painNote ?? '') : 'no'}.\n${hist.join('\n')}\nReturn type "session_review" with a next-time target for every exercise (use the exercise_id exactly as given) and an optional note about the upcoming schedule (games, tournaments, travel).`;
 }
 
 export async function validateTargets(s: Session, data: CoachJSON) {

@@ -124,7 +124,7 @@ export class SyncCore {
       const id = await natId(c, `body:${d}`);
       if (!w && !m) { gone.push(id); continue; }
       if (w) ws.push(w); if (m) mss.push(m);
-      up.push({ ...this.base(c, id, Math.max(w?.mAt ?? 0, m?.mAt ?? 0) || Date.now()), measured_on: d, weight_lb: nn(w?.lb), waist_in: nn(m?.waist), shoulders_in: nn(m?.shoulders) });
+      up.push({ ...this.base(c, id, Math.max(w?.mAt ?? 0, m?.mAt ?? 0) || Date.now()), measured_on: d, weight_lb: nn(w?.lb), waist_in: nn(m?.waist), shoulders_in: nn(m?.shoulders), body_fat_pct: nn(m?.bodyFatPct), notes: nn(m?.bfSource) });
     }
     if (up.length) await this.remote.upsert('fit_body_metrics', up);
     if (gone.length) await this.remote.softDelete('fit_body_metrics', gone, iso(Date.now())!);
@@ -210,7 +210,7 @@ export class SyncCore {
     const prefs = { settings: strip(s, [...DEVICE_SETTINGS, ...GOAL_SETTINGS]), kv: kvOut, groceryChecks: Object.fromEntries(gc.map((g) => [g.key, !!g.checked])) };
     await this.remote.upsert('fit_settings', [{ ...this.base(c, await natId(c, 'settings'), mAt), prefs }]);
     await this.remote.upsert('fit_goals', [{ ...this.base(c, await natId(c, 'goals'), s.mAt), height_in: nn(s.heightIn), goal_weight_lo: nn(s.goalWeightLo), goal_weight_hi: nn(s.goalWeightHi),
-      waist_target_lo: s.waistTarget?.[0] ?? null, waist_target_hi: s.waistTarget?.[1] ?? null, ratio_target_lo: s.ratioTarget?.[0] ?? null, ratio_target_hi: s.ratioTarget?.[1] ?? null }]);
+      waist_target_lo: s.waistTarget?.[0] ?? null, lift_goals: s.goalBodyFat != null ? { bodyFatPct: s.goalBodyFat } : null, waist_target_hi: s.waistTarget?.[1] ?? null, ratio_target_lo: s.ratioTarget?.[0] ?? null, ratio_target_hi: s.ratioTarget?.[1] ?? null }]);
     if (supps) {
       const rows = []; for (const [i, x] of supps.entries()) rows.push({ ...this.base(c, await natId(c, `supp:${x.id}`), mAt), item_key: x.id, name: x.name, kind: x.kind, when_taken: nn(x.when), note: nn(x.note), dose: nn(x.dose), active: !!x.on, position: i });
       await this.remote.upsert('fit_supplements', rows);
@@ -297,9 +297,9 @@ export class SyncCore {
       for (const r of rows) {
         const d = r.measured_on; const w = await this.t('weighIns').get(d), m = await this.t('measurements').get(d);
         if (this.skip(w, r) || this.skip(m, r)) continue;
-        const keepW = !r.deleted_at && r.weight_lb != null, keepM = !r.deleted_at && (r.waist_in != null || r.shoulders_in != null);
+        const keepW = !r.deleted_at && r.weight_lb != null, keepM = !r.deleted_at && (r.waist_in != null || r.shoulders_in != null || r.body_fat_pct != null);
         if (keepW) await this.t('weighIns').put({ date: d, lb: +r.weight_lb, mAt: remoteTime(r), dirty: 0 }); else if (w) await this.t('weighIns').delete(d);
-        if (keepM) await this.t('measurements').put({ date: d, waist: r.waist_in ?? undefined, shoulders: r.shoulders_in ?? undefined, mAt: remoteTime(r), dirty: 0 }); else if (m) await this.t('measurements').delete(d);
+        if (keepM) await this.t('measurements').put({ date: d, waist: r.waist_in ?? undefined, shoulders: r.shoulders_in ?? undefined, bodyFatPct: r.body_fat_pct ?? undefined, bfSource: r.notes ?? undefined, mAt: remoteTime(r), dirty: 0 }); else if (m) await this.t('measurements').delete(d);
       }
     });
     return rows.length;
@@ -380,7 +380,7 @@ export class SyncCore {
     if (g && s2 && !this.skip(s2, g)) {
       await this.apply(['settings'], async () => {
         await this.t('settings').put({ ...s2, heightIn: g.height_in ?? s2.heightIn, goalWeightLo: g.goal_weight_lo ?? s2.goalWeightLo, goalWeightHi: g.goal_weight_hi ?? s2.goalWeightHi,
-          waistTarget: [g.waist_target_lo ?? s2.waistTarget[0], g.waist_target_hi ?? s2.waistTarget[1]], ratioTarget: [g.ratio_target_lo ?? s2.ratioTarget[0], g.ratio_target_hi ?? s2.ratioTarget[1]] });
+          waistTarget: [g.waist_target_lo ?? s2.waistTarget[0], g.waist_target_hi ?? s2.waistTarget[1]], ratioTarget: [g.ratio_target_lo ?? s2.ratioTarget[0], g.ratio_target_hi ?? s2.ratioTarget[1]], goalBodyFat: g.lift_goals?.bodyFatPct ?? s2.goalBodyFat });
       });
       n++;
     }

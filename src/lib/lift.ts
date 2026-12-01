@@ -3,7 +3,6 @@ import type { Session, ExerciseLog, Readiness, Settings, Target, ISODate, Exerci
 import { EX_BY_ID, findExercise, splitPlan, SPLIT_BASE } from '../data/exercises';
 import { parsePct, pctWeight, nextTarget, defaultStep, comebackActive, comebackWeight, detectPR, bestE1rm, e1rm, suggestLighterWeek, type NextTarget } from './progression';
 import { exerciseHistory } from './analysis';
-import { recoveryZone } from './whoop';
 import { type Ctx } from './schedule';
 import { today as todayISO } from './dates';
 
@@ -19,11 +18,7 @@ export function readinessAdvice(r?: Readiness): { level: 'low' | 'caution' | 'ok
   if (!r) return { level: 'ok', lines: [] };
   const lines: string[] = [];
   let level: 'low' | 'caution' | 'ok' = 'ok';
-  const zone = recoveryZone(r.whoopRecovery);
-  if (zone === 'red') { level = 'low'; lines.push(`WHOOP recovery ${r.whoopRecovery}% (red): low readiness.`); }
-  if (zone === 'yellow') { level = 'caution'; lines.push(`WHOOP recovery ${r.whoopRecovery}% (yellow): stop sets 1-2 reps short of failure today.`); }
-  if (zone === 'green') lines.push(`WHOOP recovery ${r.whoopRecovery}% (green): normal day.`);
-  const sleep = r.whoopSleep ?? r.sleep;
+  const sleep = r.sleep;
   if (sleep != null && sleep < 6) { level = 'low'; lines.push(`Only ${sleep} h of sleep.`); }
   if ((r.soreness ?? 0) >= 4) { level = 'low'; lines.push('Very sore.'); }
   if (r.energy != null && r.energy <= 2) { level = level === 'ok' ? 'caution' : level; lines.push('Low energy.'); }

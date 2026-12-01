@@ -87,7 +87,6 @@ export function suggestRecipes(recipes: Recipe[], l: FoodLookup, meal: Meal, lef
 export async function logRecipe(date: ISODate, meal: Meal, r: Recipe, servings: number) {
   const l = await foodLookup();
   const m = scaleMacros(recipeMacros(r, l), servings);
-  if (r.restaurant) { const { logRestaurantOrder } = await import('./restaurant'); return logRestaurantOrder(r, date, meal, servings); }
   return db.diary.add({ date, meal, name: r.name, servings, macros: m, ts: Date.now(), recipeId: r.id, templateId: r.id, amountLabel: `${fmtServ(servings)} serving${servings === 1 ? '' : 's'} - ${r.servingSize.replace(/^1 serving = /, '')}` });
 }
 

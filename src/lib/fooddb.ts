@@ -53,7 +53,7 @@ export function offToFood(p: any, code?: string): Food {
   const per = (k: string) => (hasServ ? Number(n[`${k}_serving`]) || 0 : sq ? ((Number(n[`${k}_100g`]) || 0) * sq) / 100 : Number(n[`${k}_100g`]) || 0);
   const kcal = per('energy-kcal') || Math.round(per('energy') / 4.184);
   return {
-    name: p.product_name || `Product ${code ?? ''}`.trim(), brand: p.brands, barcode: code ?? p.code, custom: true, store: 'Any', section: 'pantry', source: 'off',
+    name: p.product_name || `Product ${code ?? ''}`.trim(), brand: Array.isArray(p.brands) ? p.brands.map((b: string) => b.replace(/^[a-z]{2}:/, '')).join(', ') : p.brands, barcode: code ?? p.code, custom: true, store: 'Any', section: 'pantry', source: 'off',
     serving: sq || hasServ ? { qty: 1, unit: 'serving', grams: sq ?? undefined, label: p.serving_size || `${sq} g` } : { qty: 100, unit: 'g', grams: 100, label: '100 g' },
     macros: { kcal: Math.round(kcal), p: Math.round(per('proteins') * 10) / 10, c: Math.round(per('carbohydrates') * 10) / 10, f: Math.round(per('fat') * 10) / 10 },
     sugar: per('sugars') || undefined, fiber: per('fiber') || undefined, sodium: n['sodium_serving'] != null ? Math.round(Number(n['sodium_serving']) * 1000) : undefined,
@@ -64,12 +64,16 @@ export function offToFood(p: any, code?: string): Food {
 }
 
 const OFF_FIELDS = 'code,product_name,brands,serving_size,serving_quantity,nutriments,categories_tags,ingredients_text,allergens_tags,nova_group';
+/** Brand search: Open Food Facts' fast search service first, the classic endpoint as a fallback. */
 export async function searchOFF(q: string, signal?: AbortSignal): Promise<Food[]> {
-  const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&fields=${OFF_FIELDS}`;
-  const res = await fetch(url, { signal });
+  const keep = (ps: any[]) => ps.filter((p: any) => p.product_name && p.nutriments && (p.nutriments['energy-kcal_100g'] != null || p.nutriments['energy-kcal_serving'] != null)).map((p: any) => offToFood(p));
+  try {
+    const res = await fetch(`https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=25&fields=${OFF_FIELDS}`, { signal });
+    if (res.ok) { const j = await res.json(); const out = keep(j.hits ?? []); if (out.length) return out; }
+  } catch (e: any) { if (e?.name === 'AbortError') throw e; }
+  const res = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&fields=${OFF_FIELDS}`, { signal });
   if (!res.ok) return [];
-  const j = await res.json();
-  return (j.products ?? []).filter((p: any) => p.product_name && p.nutriments).map((p: any) => offToFood(p));
+  return keep((await res.json()).products ?? []);
 }
 export async function lookupBarcode(code: string): Promise<Food | null> {
   const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`);

@@ -16,7 +16,7 @@ await ctx.setOffline(true);
 await page.reload();
 await page.waitForSelector('.tabbar', { timeout: 10000 });
 console.log('Offline reload OK');
-for (const tab of ['Food', 'Lift', 'Goal', 'Coach']) {
+for (const tab of ['Food', 'Lift', 'Progress']) {
   await page.click(`.tab:has-text("${tab}")`);
   await page.waitForTimeout(600);
   const h = await page.locator('main').innerText();

@@ -6,13 +6,12 @@ import { MEAL_LABEL } from '../types';
 import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { NumInput, Seg, SubHeader } from '../components/ui';
-import { askRating } from '../components/RateMeal';
 import { useToday, toast, useOnline, act } from '../lib/hooks';
 import { scaleMacros, kcalFrom } from '../lib/macros';
 import { logFood, fmtServ } from '../lib/food';
 import { lookupBarcode } from '../lib/fooddb';
 import { isDisliked } from '../data/foods';
-import { setUsualSlot } from '../lib/usual';
+import { FoodDetailSheet } from './FoodDetail';
 
 export function NutritionLabel({ food, servings }: { food: Food; servings: number }) {
   const m = scaleMacros(food.macros, servings || 1);
@@ -89,63 +88,50 @@ export function MyFoods() {
   );
 }
 
-export function ScanScreen({ meal, date, usual }: { meal: Meal; date?: string; usual?: number }) {
+export function ScanScreen({ meal, date }: { meal: Meal; date?: string }) {
   const today = useToday();
   const d = date ?? today;
   const video = useRef<HTMLVideoElement>(null);
   const online = useOnline();
-  const [code, setCode] = useState<string | null>(null);
-  const [status, setStatus] = useState('Point the camera at a barcode or QR code');
+  const [status, setStatus] = useState('Line the barcode up in the box');
   const [found, setFound] = useState<Food | null>(null);
   const [manual, setManual] = useState('');
-  const settings = useLiveQuery(() => db.settings.get('main'), []);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let controls: { stop: () => void } | null = null; let cancelled = false;
     (async () => {
       try {
         const { BrowserMultiFormatReader } = await import('@zxing/browser');
-        const reader = new BrowserMultiFormatReader();
-        controls = await reader.decodeFromVideoDevice(undefined, video.current!, (res) => { if (res && !cancelled) { cancelled = true; controls?.stop(); handle(res.getText()); } });
-      } catch (e: any) { setStatus(`Camera unavailable (${e?.name ?? 'error'}). Type the barcode number below.`); }
+        const { DecodeHintType, BarcodeFormat } = await import('@zxing/library');
+        // only grocery barcodes = much faster lock-on
+        const hints = new Map<any, any>([[DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E]], [DecodeHintType.TRY_HARDER, true]]);
+        const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 80, delayBetweenScanSuccess: 300 });
+        controls = await reader.decodeFromConstraints({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: 'continuous' } as any] } }, video.current!, (res) => {
+          if (res && !cancelled) { cancelled = true; controls?.stop(); handle(res.getText()); }
+        });
+      } catch (e: any) { setStatus(e?.name === 'NotAllowedError' ? 'Camera blocked. Allow camera access for this app in Settings, or type the number below.' : 'No camera here. Type the barcode number below.'); }
     })();
     return () => { cancelled = true; controls?.stop(); };
   }, []);
   const handle = async (c: string) => {
-    setCode(c);
+    setBusy(true);
     const local = await db.foods.where('barcode').equals(c).first();
-    if (local) { setFound(local); setStatus('Found in your foods'); return; }
-    if (!navigator.onLine) { setStatus('Offline and not in your foods. Saved the barcode - enter macros from the label.'); nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); return; }
-    setStatus('Looking up Open Food Facts...');
+    if (local) { setFound(local); setBusy(false); return; }
+    if (!navigator.onLine) { setStatus('Offline and not in your foods yet.'); nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); return; }
+    setStatus('Looking it up...');
     try {
       const f = await lookupBarcode(c);
-      if (f) { setFound(f); setStatus('Confirm the serving size and macros, then save.'); }
-      else { setStatus('Not found. Enter it manually.'); nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); }
-    } catch { setStatus('Lookup failed. Enter it manually.'); nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); }
+      if (f) setFound(f); else { toast('Not in the database yet. Enter it from the label.'); nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); }
+    } catch { nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); }
+    setBusy(false);
   };
-  const bad = found && settings ? isDisliked(`${found.name} ${found.tags.join(' ')}`, [], settings.dislikes) : null;
   return (
     <div>
-      <SubHeader title="Scan" />
-      {!found && <div className="scanner"><video ref={video} playsInline muted /></div>}
+      <SubHeader title="Scan barcode" />
+      <div className="scanner"><video ref={video} playsInline muted /><div className="scan-box" aria-hidden />{busy && <div className="scan-busy"><div className="spinner" /></div>}</div>
       <div className="small muted mt center">{status}{!online && ' (offline)'}</div>
-      {!found && <div className="row mt"><input className="input" inputMode="numeric" placeholder="Or type the barcode" value={manual} onChange={(e) => setManual(e.target.value)} /><button className="btn" disabled={!manual} onClick={() => handle(manual.trim())}>Look up</button></div>}
-      {found && (
-        <div className="card col">
-          {bad && <div className="small" style={{ color: 'var(--fat)' }}>Contains {bad} (dislike list).</div>}
-          <input className="input" value={found.name} onChange={(e) => setFound({ ...found, name: e.target.value })} />
-          <div className="grid2">
-            <label className="field">Serving label<input className="input" value={found.serving.label ?? ''} onChange={(e) => setFound({ ...found, serving: { ...found.serving, label: e.target.value } })} /></label>
-            <label className="field">Serving grams<NumInput value={found.serving.grams ?? ''} onChange={(v) => setFound({ ...found, serving: { ...found.serving, grams: v === '' ? undefined : v } })} /></label>
-          </div>
-          <div className="grid4">
-            {(['p', 'c', 'f', 'kcal'] as const).map((k) => <label key={k} className="field">{k === 'kcal' ? 'kcal' : k.toUpperCase()}<NumInput value={found.macros[k]} onChange={(v) => setFound({ ...found, macros: { ...found.macros, [k]: v === '' ? 0 : v } })} /></label>)}
-          </div>
-          <div className="tiny muted">Barcode {code}</div>
-          {usual != null && <button className="btn primary" onClick={async () => { const fid = found.id ?? (await db.foods.add(found)); await setUsualSlot(usual, fid); toast('Saved to My usual breakfast'); history.back(); }}>Use for my usual breakfast</button>}
-          <button className="btn primary" onClick={async () => { const fid = found.id ?? (await db.foods.add(found)); const f = { ...found, id: fid }; await logFood(d, meal, f, 1); toast(`Saved and logged to ${MEAL_LABEL[meal]}`); askRating({ key: `food:${fid}`, name: f.name, date: d }); nav(`/food?date=${d}`, true); }}>Save + log 1 serving</button>
-          <button className="btn" onClick={async () => { if (!found.id) await db.foods.add(found); toast('Saved to my foods'); history.back(); }}>Just save</button>
-        </div>
-      )}
+      <div className="row mt"><input className="input" inputMode="numeric" placeholder="Or type the barcode number" value={manual} onChange={(e) => setManual(e.target.value.replace(/\D/g, ''))} /><button className="btn" disabled={manual.length < 6} onClick={() => handle(manual)}>Look up</button></div>
+      <FoodDetailSheet food={found} meal={meal} date={d} onClose={() => { setFound(null); history.back(); }} onLogged={() => { setFound(null); nav(d === today ? '/food' : `/food?date=${d}`, true); }} />
     </div>
   );
 }

@@ -33,8 +33,8 @@ export interface DayOverride {
 }
 
 // ---------- lifting ----------
-export type Equip = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight' | 'plate';
-export type Muscle = 'chest' | 'lats' | 'sideDelts' | 'quads' | 'hams' | 'upperBack' | 'triceps' | 'biceps' | 'rearDelts' | 'calves' | 'abs' | 'upperChest' | 'glutes' | 'frontDelts';
+export type Equip = 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight' | 'plate' | 'kettlebell' | 'band' | 'smith' | 'cardio' | 'other';
+export type Muscle = 'chest' | 'lats' | 'sideDelts' | 'quads' | 'hams' | 'upperBack' | 'triceps' | 'biceps' | 'rearDelts' | 'calves' | 'abs' | 'upperChest' | 'glutes' | 'frontDelts' | 'forearms' | 'obliques' | 'lowerBack' | 'adductors' | 'abductors' | 'fullBody' | 'cardio';
 export interface ExerciseDef {
   id: string; // slug
   name: string;
@@ -45,6 +45,7 @@ export interface ExerciseDef {
   step?: number; // lb step override
   lower?: boolean;
   tracked?: boolean; // shown on maxes
+  category?: string; aliases?: string[];
 }
 
 export interface SetLog { w: number; r: number; done: boolean; pr?: 'weight' | 'rep' | 'e1rm' | null }
@@ -142,7 +143,7 @@ export interface GroceryCheck { key: string; checked: boolean }
 
 // ---------- body ----------
 export interface WeighIn { date: ISODate; lb: number }
-export interface Measurement { date: ISODate; waist?: number; shoulders?: number }
+export interface Measurement { date: ISODate; waist?: number; shoulders?: number; bodyFatPct?: number; bfSource?: string }
 export interface Photo { id?: number; date: ISODate; pose: 'front' | 'side'; blob: Blob }
 export interface WeeklyCheckin {
   weekStart: ISODate; energy?: number; hunger?: number; sleep?: number; waist?: number; done: boolean; ts: number;
@@ -175,6 +176,7 @@ export interface Settings {
   mealTimes?: { lunch: string; snack: string; dinner: string };
   soundOn?: boolean;
   syncPhotos?: boolean;
+  goalBodyFat?: number;
 }
 
 export interface WaterLog { date: ISODate; oz: number }

@@ -4,11 +4,10 @@ import { db, getKV, setKV } from '../db';
 import type { Readiness, Session, Template, ExerciseLog } from '../types';
 import { Icon } from '../components/Icon';
 import { NumInput, Seg, Sheet, Stepper, SubHeader, Empty, Bar, LineChart } from '../components/ui';
-import { useToday, useCtx, usePlans, toast, beep, unlockAudio, act } from '../lib/hooks';
+import { useToday, useCtx, usePlans, toast, act } from '../lib/hooks';
 import { fmtLong, fmtShort, weekDates, dow, addDays, today as todayISO } from '../lib/dates';
 import { SPLIT_BASE, findExercise } from '../data/exercises';
-import { buildSplitSession, readinessAdvice, emptyExercise, prefillWeights, ensureCustomExercise, exerciseNames } from '../lib/lift';
-import { manualWhoop, recoveryZone } from '../lib/whoop';
+import { emptyExercise, prefillWeights, ensureCustomExercise, exerciseNames, fromTemplate } from '../lib/lift';
 import { restToday } from '../lib/scheduleActions';
 import { nav } from '../lib/router';
 import { CARDIO1, CARDIO2, CARDIO_CAP, type CardioOption, type Phase } from '../data/cardio';
@@ -16,91 +15,6 @@ import { parsePct, pctWeight, bestE1rm, e1rm } from '../lib/progression';
 import { allLoggedExercises, exerciseHistory } from '../lib/analysis';
 
 // ---------------- readiness + start ----------------
-export function StartScreen({ date }: { date?: string }) {
-  const today = useToday();
-  const d = date ?? today;
-  const ctx = useCtx(today);
-  const plans = usePlans(ctx, [d]);
-  const p = plans?.[d];
-  const [r, setR] = useState<Readiness>({ pain: false });
-  const templates = useLiveQuery(() => db.templates.where('kind').equals('school').toArray(), []) ?? [];
-  const [tpl, setTpl] = useState<number | 'blank'>('blank');
-  useEffect(() => { manualWhoop.get(d).then((w) => w && setR((x) => ({ ...x, whoopRecovery: w.recovery, whoopSleep: w.sleepHours }))); }, [d]);
-  if (!ctx || !p) return null;
-  const adv = readinessAdvice(r);
-  const zone = recoveryZone(r.whoopRecovery);
-  const kind = p.slot === 'upper' || p.slot === 'lower' ? 'split' : p.slot === 'school' ? 'school' : null;
-
-  const start = async (lighter: boolean) => {
-    if (r.whoopRecovery != null || r.whoopSleep != null) await manualWhoop.set!(d, { recovery: r.whoopRecovery, sleepHours: r.whoopSleep });
-    let s: Session;
-    if (kind === 'split' && p.splitDay) s = await buildSplitSession(ctx, d, p.splitDay, r, lighter);
-    else {
-      const t = tpl !== 'blank' ? templates.find((x) => x.id === tpl) : undefined;
-      s = { date: d, kind: 'school', name: t?.name ?? 'School lift', status: 'in-progress', relation: 'planned', exercises: t ? await fromTemplate(t, lighter) : [], readiness: r, startedAt: Date.now(), lighter };
-    }
-    const id = await db.sessions.add(s);
-    nav(`/lift/session/${id}`, true);
-  };
-
-  return (
-    <div>
-      <SubHeader title="Readiness check-in" />
-      <div className="card accent"><div className="small muted">{fmtLong(d)}</div><h2>{p.label}</h2></div>
-      {!kind && <div className="card small">No lift is planned for this day. Use "Log a different workout" to add one.<button className="btn sm mt block" onClick={() => nav(`/lift/custom?date=${d}`)}>Log a different workout</button></div>}
-      <div className="card col">
-        <div className="grid2">
-          <label className="field">Sleep (hours)<NumInput value={r.sleep ?? ''} onChange={(v) => setR({ ...r, sleep: v === '' ? undefined : v })} placeholder="8" /></label>
-          <label className="field">Pain anywhere?<Seg value={r.pain ? 'y' : 'n'} onChange={(v) => setR({ ...r, pain: v === 'y' })} options={[{ v: 'n', label: 'No' }, { v: 'y', label: 'Yes' }]} /></label>
-        </div>
-        {r.pain && <input className="input" placeholder="Where? (e.g. left shoulder)" value={r.painNote ?? ''} onChange={(e) => setR({ ...r, painNote: e.target.value })} />}
-        <div className="field">Soreness<Stepper value={r.soreness} onChange={(v) => setR({ ...r, soreness: v })} labels={['Fresh', 'Very sore']} /></div>
-        <div className="field">Energy<Stepper value={r.energy} onChange={(v) => setR({ ...r, energy: v })} labels={['Drained', 'Great']} /></div>
-        <div className="divider" />
-        <div className="small muted">WHOOP (optional, from your WHOOP app)</div>
-        <div className="grid2">
-          <label className="field">Recovery %<NumInput value={r.whoopRecovery ?? ''} onChange={(v) => setR({ ...r, whoopRecovery: v === '' ? undefined : v })} placeholder="--" /></label>
-          <label className="field">WHOOP sleep (h)<NumInput value={r.whoopSleep ?? ''} onChange={(v) => setR({ ...r, whoopSleep: v === '' ? undefined : v })} placeholder="--" /></label>
-        </div>
-        {zone && <span className={`chip ${zone === 'green' ? 'good' : zone === 'yellow' ? 'warn' : 'bad'}`} style={{ alignSelf: 'flex-start' }}>{zone.toUpperCase()}</span>}
-      </div>
-      {adv.lines.length > 0 && <div className={`card ${adv.level === 'low' ? 'danger' : adv.level === 'caution' ? 'warn' : 'good'} small`}>{adv.lines.map((l, i) => <div key={i}>{l}</div>)}</div>}
-      {kind === 'school' && (
-        <div className="card">
-          <div className="small muted mb">School program</div>
-          <select className="input" value={tpl} onChange={(e) => setTpl(e.target.value === 'blank' ? 'blank' : +e.target.value)}>
-            <option value="blank">Blank: add what the coach assigns</option>
-            {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </div>
-      )}
-      {kind && (
-        <div className="col">
-          <button className="btn primary block" onClick={() => start(false)}><Icon name="play" size={18} />Start {kind === 'split' ? 'workout' : 'school lift'}</button>
-          <button className="btn block" onClick={() => start(true)}>Lighter version (1 set each, stop 2-3 reps short)</button>
-          {d === today && <button className="btn ghost block" onClick={async () => { await act('Marked today as rest', () => restToday(ctx, d)); nav('/lift'); }}><Icon name="moon" size={18} />Rest today instead</button>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-async function fromTemplate(t: Template, lighter = false): Promise<ExerciseLog[]> {
-  const custom = await db.customExercises.toArray();
-  const maxes = await db.maxes.toArray();
-  const out = t.exercises.map((x) => {
-    const pct = parsePct(x.reps);
-    const e = emptyExercise(x.name, custom, lighter ? 1 : pct?.sets ?? x.sets);
-    e.exId = x.exId || e.exId; e.group = x.group;
-    if (pct) { e.pctNote = x.reps; const m = maxes.find((mm) => mm.exId === e.exId); e.sets.forEach((s) => { s.r = pct.reps; if (pct.pct && m) s.w = pctWeight(m.current, pct.pct); }); }
-    return e;
-  });
-  const settings = (await db.settings.get('main'))!;
-  await prefillWeights(out.filter((e) => !e.pctNote), settings, todayISO());
-  return out;
-}
-
-// ---------------- outside / custom workouts ----------------
 export function CustomStartScreen({ date }: { date?: string }) {
   const today = useToday();
   const d = date ?? today;
@@ -191,8 +105,6 @@ export function CardioScreen({ date }: { date?: string }) {
         {extra > 0 && <div className="tiny muted mt">Last one felt easy: try {planned} min, or keep the time and go +1 level. Cap: {CARDIO_CAP[slot]} min.</div>}
       </div>
       {lastSame && <div className="small muted mb">Pre-filled with what you did last time ({lastSame.date.slice(5)}).</div>}
-      <IntervalTimer phases={opt.phases} extraMin={extra} name={opt.name} />
-      {slot === 'cardio2' && <div className="card small">Optional after: core block (hanging leg raises, cable crunches, ab wheel, 2-3 sets each).{latSets < 10 && ` Side delts are at ${latSets}/10 sets this week: add a 10-min lateral-raise finisher (3-4 sets).`}</div>}
       <div className="card col">
         <h3>Log it</h3>
         <div className="grid2">
@@ -201,7 +113,7 @@ export function CardioScreen({ date }: { date?: string }) {
         </div>
         <label className="field">Settings used<input className="input" value={log.settings} onChange={(e) => setLog({ ...log, settings: e.target.value })} /></label>
         <div className="grid2">
-          <label className="field">Calories (WHOOP)<NumInput value={log.whoop} onChange={(v) => setLog({ ...log, whoop: v })} /></label>
+          <label className="field">Calories burned (watch)<NumInput value={log.whoop} onChange={(v) => setLog({ ...log, whoop: v })} /></label>
           <label className="field">Avg heart rate<NumInput value={log.hr} onChange={(v) => setLog({ ...log, hr: v })} /></label>
         </div>
         <label className="field">Machine calories (optional; machine, tends to read high)<NumInput value={log.machineKcal} onChange={(v) => setLog({ ...log, machineKcal: v })} /></label>
@@ -212,69 +124,6 @@ export function CardioScreen({ date }: { date?: string }) {
         <div className="tiny muted">Calories are already built into your food targets. They are for information only and are never added back to your food goal.</div>
       </div>
       <div className="card small"><b>This week:</b> {week.length} session{week.length === 1 ? '' : 's'}, {weekMin} min, ~{weekKcal} kcal</div>
-    </div>
-  );
-}
-
-function IntervalTimer({ phases, extraMin, name }: { phases: Phase[]; extraMin: number; name: string }) {
-  const [full, setFull] = useState(false);
-  const ps = useMemo(() => {
-    if (!extraMin) return phases;
-    const last = phases.length - 1;
-    return phases.map((p, i) => (i === (phases.length > 2 ? last - 1 : last) ? { ...p, sec: p.sec + extraMin * 60 } : p));
-  }, [phases, extraMin]);
-  const [i, setI] = useState(0);
-  const [left, setLeft] = useState(ps[0].sec);
-  const [run, setRun] = useState(false);
-  const wake = useRef<any>(null);
-  useEffect(() => { setI(0); setLeft(ps[0].sec); setRun(false); }, [ps]);
-  useEffect(() => {
-    if (!run) { wake.current?.release?.(); return; }
-    (navigator as any).wakeLock?.request('screen').then((w: any) => (wake.current = w)).catch(() => {});
-    const end = Date.now() + left * 1000;
-    const id = setInterval(() => {
-      const l = Math.max(0, Math.round((end - Date.now()) / 1000));
-      setLeft(l);
-      if (l === 0) {
-        clearInterval(id);
-        if (i < ps.length - 1) { beep(ps[i + 1].work ? 3 : 2, ps[i + 1].work ? 1040 : 700); setI(i + 1); setLeft(ps[i + 1].sec); }
-        else { beep(4); setRun(false); setFull(false); }
-      }
-    }, 250);
-    return () => clearInterval(id);
-  }, [run, i]);
-  const cur = ps[i];
-  const total = ps.reduce((a, p) => a + p.sec, 0), elapsed = ps.slice(0, i).reduce((a, p) => a + p.sec, 0) + (cur.sec - left);
-  const mmss = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
-  if (full) return (
-    <div className="gym-rest" data-testid="cardio-full" style={{ justifyContent: 'space-between' }}>
-      <div className="row" style={{ width: '100%', maxWidth: 540 }}><div className="grow small muted b" style={{ textAlign: 'left' }}>{name} | {i + 1}/{ps.length}</div><button className="icon-btn" onClick={() => setFull(false)} aria-label="Exit full screen"><Icon name="x" /></button></div>
-      <div>
-        <div className="gym-giant" style={{ color: cur.work ? 'var(--accent)' : 'var(--text)' }}>{cur.label.replace(/ \d+\/\d+$/, '').toUpperCase()}</div>
-        <div className="gym-giant" style={{ fontSize: 34, marginTop: 8 }}>{cur.detail}</div>
-        <div className="big mt2">{mmss}</div>
-        {ps[i + 1] && <div className="mt2" style={{ fontSize: 20 }}>Next: <b>{ps[i + 1].label.replace(/ \d+\/\d+$/, '')}</b> - {ps[i + 1].detail}</div>}
-      </div>
-      <div style={{ width: '100%', maxWidth: 540 }}>
-        <div className="bar mb"><i style={{ width: `${(elapsed / total) * 100}%`, background: 'var(--type-cardio)' }} /></div>
-        <div className="row" style={{ gap: 10 }}>
-          <button className="btn grow" style={{ minHeight: 64 }} onClick={() => { if (i > 0) { setI(i - 1); setLeft(ps[i - 1].sec); } }} aria-label="Previous step"><Icon name="left" size={26} /></button>
-          <button className="btn primary grow" style={{ minHeight: 64, fontSize: 20 }} onClick={() => { unlockAudio(); setRun(!run); }}><Icon name={run ? 'pause' : 'play'} size={24} />{run ? 'Pause' : 'Go'}</button>
-          <button className="btn grow" style={{ minHeight: 64 }} onClick={() => { if (i < ps.length - 1) { setI(i + 1); setLeft(ps[i + 1].sec); } }} aria-label="Next step"><Icon name="right" size={26} /></button>
-        </div>
-      </div>
-    </div>
-  );
-  return (
-    <div className="card" style={{ borderColor: cur.work ? 'var(--accent)' : undefined }}>
-      <div className="row between"><span className={`chip ${cur.work ? 'on' : ''}`}>{cur.work ? 'WORK' : 'EASY'}</span><span className="tiny muted">{i + 1}/{ps.length}</span></div>
-      <div className="center mt"><div className="h" style={{ fontSize: 30, fontWeight: 700, color: cur.work ? 'var(--accent)' : 'var(--text)' }}>{cur.label.toUpperCase()}</div><div style={{ fontSize: 20, fontWeight: 600 }}>{cur.detail}</div><div className="timer" style={{ fontSize: 72 }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div>{ps[i + 1] && <div className="tiny muted mt">Next: {ps[i + 1].label} ({ps[i + 1].detail})</div>}</div>
-      <div className="bar mt"><i style={{ width: `${(elapsed / total) * 100}%`, background: 'var(--type-cardio)' }} /></div>
-      <div className="row mt">
-        <button className="btn grow" onClick={() => { if (i > 0) { setI(i - 1); setLeft(ps[i - 1].sec); } }}><Icon name="left" size={18} /></button>
-        <button className="btn primary grow" onClick={() => { unlockAudio(); setRun(!run); if (!run) setFull(true); }}><Icon name={run ? 'pause' : 'play'} size={18} />{run ? 'Pause' : 'Start'}</button>
-        <button className="btn grow" onClick={() => { if (i < ps.length - 1) { setI(i + 1); setLeft(ps[i + 1].sec); } }}><Icon name="right" size={18} /></button>
-      </div>
     </div>
   );
 }

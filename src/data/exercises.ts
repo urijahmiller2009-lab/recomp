@@ -85,6 +85,14 @@ export const EXERCISES: ExerciseDef[] = [
   E('push-up', 'Push-up', 'bodyweight', ['chest', 'triceps'], 'Body straight, chest to the floor.', []),
 ];
 
+// Full Crunch Fitness library (machines, cables, free weights, bodyweight, cardio). The split plan's own
+// entries above keep their coaching cues and substitutes; the library adds everything else.
+import LIBRARY from './library.json';
+for (const x of LIBRARY as ExerciseDef[]) {
+  const mine = EXERCISES.find((e) => e.id === x.id);
+  if (mine) Object.assign(mine, { category: x.category, aliases: x.aliases, howTo: mine.howTo || x.howTo });
+  else EXERCISES.push(x);
+}
 export const EX_BY_ID: Record<string, ExerciseDef> = Object.fromEntries(EXERCISES.map((e) => [e.id, e]));
 
 export function slugify(name: string) { return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); }
@@ -95,7 +103,7 @@ export function findExercise(idOrName: string, custom: ExerciseDef[] = []): Exer
   const byId = all.find((e) => e.id === idOrName);
   if (byId) return byId;
   const n = idOrName.trim().toLowerCase();
-  const byName = all.find((e) => e.name.toLowerCase() === n);
+  const byName = all.find((e) => e.name.toLowerCase() === n || e.aliases?.some((a) => a.toLowerCase() === n));
   if (byName) return byName;
   return { id: slugify(idOrName), name: idOrName.trim(), equip: 'machine', muscles: guessMuscles(idOrName), howTo: '' };
 }
@@ -150,7 +158,7 @@ export function splitPlan(day: 1 | 2 | 3 | 4, _coreIndex = 0): PlannedExercise[]
 /** Rough session length: each set ~45 s of work + 2:15 rest. */
 export function estMinutes(totalSets: number) { return Math.round((totalSets * 3) / 5) * 5; }
 
-export const MUSCLE_LABEL: Record<Muscle, string> = { chest: 'Chest', lats: 'Lats', sideDelts: 'Side delts', quads: 'Quads', hams: 'Hamstrings', upperBack: 'Upper back', triceps: 'Triceps', biceps: 'Biceps', rearDelts: 'Rear delts', calves: 'Calves', abs: 'Abs', upperChest: 'Upper chest', glutes: 'Glutes', frontDelts: 'Front delts' };
+export const MUSCLE_LABEL: Record<Muscle, string> = { chest: 'Chest', lats: 'Lats', sideDelts: 'Side delts', quads: 'Quads', hams: 'Hamstrings', upperBack: 'Upper back', triceps: 'Triceps', biceps: 'Biceps', rearDelts: 'Rear delts', calves: 'Calves', abs: 'Abs', upperChest: 'Upper chest', glutes: 'Glutes', frontDelts: 'Front delts', forearms: 'Forearms', obliques: 'Obliques', lowerBack: 'Lower back', adductors: 'Adductors', abductors: 'Abductors', fullBody: 'Full body', cardio: 'Cardio' };
 
 export const TEMPO_TEXT = '3 s down, 1 s pause in the stretch, 1 s up, no pause at top';
 

@@ -9,23 +9,23 @@ import { NumInput, Sheet, Seg, Stepper, Bar } from '../components/ui';
 import { findExercise, TEMPO_TEXT, EX_BY_ID, MUSCLE_LABEL, estMinutes } from '../data/exercises';
 import { detectPR, parsePct, pctWeight, platesPerSide, e1rm } from '../lib/progression';
 import { readinessAdvice, prevSetsFor, lastSessionSets, finishSession, emptyExercise, ensureCustomExercise, exerciseNames, setSub, type FinishResult } from '../lib/lift';
-import { manualWhoop, recoveryZone } from '../lib/whoop';
 import { unlockAudio, toast, act } from '../lib/hooks';
 import { nav } from '../lib/router';
 import { ExerciseCard } from '../components/kit';
 import { aiReady } from '../lib/coach';
 import { weekStart } from '../lib/dates';
-import { RestTimer, AddExerciseSheet, FinishSheet, AiReviewCard } from './LiftLogger';
+import { AddExerciseSheet, FinishSheet, AiReviewCard } from './LiftLogger';
 
 export function Workout({ initial, title }: { initial: Session; title?: string }) {
   const [s, setS] = useState<Session>(() => structuredClone(initial));
-  const all = useLiveQuery(() => db.sessions.toArray(), []) ?? [];
+  // past workouts, loaded once (for 'last time' and PRs) instead of re-reading on every keystroke
+  const [all, setAll] = useState<Session[]>([]);
+  useEffect(() => { db.sessions.toArray().then(setAll); }, [initial.id]);
   const targets = useLiveQuery(() => db.targets.toArray(), []) ?? [];
   const maxes = useLiveQuery(() => db.maxes.toArray(), []) ?? [];
   const settings = useLiveQuery(() => db.settings.get('main'), []);
   const custom = useLiveQuery(() => db.customExercises.toArray(), []) ?? [];
   const [names, setNames] = useState<string[]>([]);
-  const [rest, setRest] = useState<{ end: number; total: number } | null>(null);
   const [finishOpen, setFinishOpen] = useState(false);
   const [result, setResult] = useState<FinishResult | null>(null);
   const [addOpen, setAddOpen] = useState(false);
@@ -46,7 +46,6 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
     if (!idRef.current) {
       idRef.current = -1; // saving
       db.sessions.add({ ...n, startedAt: Date.now() }).then((id) => { idRef.current = id; setS((c) => ({ ...c, id })); });
-      if (!n.readiness && n.status !== 'done') setReadyOpen(true);
       return;
     }
     if (idRef.current > 0) saveT.current = setTimeout(() => db.sessions.put({ ...n, id: idRef.current }), 250);
@@ -71,7 +70,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
     const before = structuredClone(latest.current);
     update((x) => { x.exercises[ei].sets[si].done = nowDone; x.exercises[ei].sets[si].pr = nowDone ? (prKind as any) : null; const nx = x.exercises[ei].sets[si + 1]; if (nowDone && nx && !nx.done && set.w) nx.w = set.w; });
     if (!nowDone) return;
-    toast(`Set ${si + 1} logged: ${set.w} x ${set.r}`, { label: 'Undo', run: () => { latest.current = before; setS(before); persist(before); setRest(null); } });
+    toast(`Set ${si + 1} logged: ${set.w} x ${set.r}`, { label: 'Undo', run: () => { latest.current = before; setS(before); persist(before); } });
     if (prKind) setTimeout(() => toast(prKind === 'weight' ? `Weight PR: ${set.w} lb` : prKind === 'rep' ? `Rep PR: ${set.w} x ${set.r}` : `Est. max PR: ${e1rm(set.w, set.r)} lb`), 1500);
     const g = e.group;
     if (g) {
@@ -81,7 +80,6 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
     }
     const allDone = e.sets.every((x, j) => (j === si ? true : x.done));
     if (allDone) setTimeout(() => refs.current[ei + 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
-    setRest({ end: Date.now() + settings.restTimerSec * 1000, total: settings.restTimerSec });
   };
 
   const toggleSuperset = (ei: number) => update((x) => {
@@ -96,10 +94,9 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
     <div>
       <div className="card accent">
         <h2 style={{ fontSize: 22 }}>{title ?? s.name}</h2>
-        <div className="small muted mt" style={{ marginTop: 4 }}>{s.exercises.length} exercises | {totalSets} sets | about {estMinutes(totalSets)} min{s.kind === 'split' ? ' | rest 2-2:30' : ''}</div>
+        <div className="small muted mt" style={{ marginTop: 4 }}>{s.exercises.length} exercises | {totalSets} sets | about {estMinutes(totalSets)} min</div>
         {s.exercises.length > 0 && <><div className="row between small mt"><span>{doneCount} of {s.exercises.length} exercises done</span>{isDone && <span className="chip good"><Icon name="check" size={14} />Finished</span>}</div><div className="mt" style={{ marginTop: 6 }}><Bar value={doneCount} goal={s.exercises.length} color="var(--good)" /></div></>}
         {s.kind === 'split' && <div className="small muted mt">Every set: tempo {TEMPO_TEXT}, close to failure, full range.</div>}
-        {idRef.current && idRef.current > 0 && !isDone && s.exercises.length > 0 && <button className="btn sm mt" onClick={() => nav(`/lift/gym?id=${idRef.current}`)}><Icon name="play" size={16} />Gym mode</button>}
       </div>
       {s.lighter && <div className="card warn small">Lighter version: 1 set each, stop 2-3 reps short.</div>}
       {adv.level !== 'ok' && !isDone && <div className={`card ${adv.level === 'low' ? 'danger' : 'warn'} small`}>{adv.lines.join(' ')}</div>}
@@ -135,8 +132,6 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
             </div>
             <div className="row wrap mt" style={{ gap: 6 }}>
               {def.muscles.slice(0, 2).map((m) => <span key={m} className="chip">{MUSCLE_LABEL[m]}</span>)}
-              {s.kind === 'split' && <span className="chip">Tempo 3-1-1-0</span>}
-              {e.addon && <span className="chip on">Add-on</span>}
               {e.group && <span className="chip" style={{ color: 'var(--type-school)' }}>Superset {e.group}</span>}
             </div>
             {pct?.pct && max && <div className="small mt">{pct.sets} x {pct.reps} @ {pct.pct}% of {max.current} = <b>{pctWeight(max.current, pct.pct)} lb</b> | per side: {platesPerSide(pctWeight(max.current, pct.pct)).plates.join(' + ') || 'empty bar'}</div>}
@@ -164,7 +159,6 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
       {!isDone && s.exercises.some((e) => e.sets.some((x) => x.done)) && <button className="btn primary block mt" onClick={() => setFinishOpen(true)}>Finish workout</button>}
       {idRef.current && idRef.current > 0 && <button className="btn ghost danger block mt" onClick={async () => { const id = idRef.current!; idRef.current = undefined; setS(structuredClone({ ...initial, id: undefined })); await act('Deleted logged workout', () => db.sessions.delete(id)); }}>Delete logged workout</button>}
 
-      {rest && <RestTimer rest={rest} onDone={() => setRest(null)} onAdd={(n) => setRest({ ...rest, end: rest.end + n * 1000, total: rest.total + n })} />}
 
       <AddExerciseSheet open={addOpen} onClose={() => setAddOpen(false)} names={names} maxes={maxes} onAdd={async (name, pctS) => {
         const d = await ensureCustomExercise(name);
@@ -213,10 +207,9 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
 
 export function ReadinessSheet({ open, date, onClose, onSave }: { open: boolean; date: string; onClose: () => void; onSave: (r: Readiness, lighter: boolean) => void }) {
   const [r, setR] = useState<Readiness>({ pain: false });
-  useEffect(() => { if (!open) return; manualWhoop.get(date).then((w) => w && setR((x) => ({ ...x, whoopRecovery: w.recovery, whoopSleep: w.sleepHours }))); db.dayChecks.get(date).then((c) => c?.sleepHours != null && setR((x) => ({ ...x, sleep: x.sleep ?? c.sleepHours, whoopSleep: x.whoopSleep ?? c.whoopSleep }))); }, [open, date]);
+  useEffect(() => { if (!open) return; db.dayChecks.get(date).then((c) => c?.sleepHours != null && setR((x) => ({ ...x, sleep: x.sleep ?? c.sleepHours, whoopSleep: x.whoopSleep ?? c.whoopSleep }))); }, [open, date]);
   const adv = readinessAdvice(r);
-  const zone = recoveryZone(r.whoopRecovery);
-  const save = async (lighter: boolean) => { if (r.whoopRecovery != null || r.whoopSleep != null) await manualWhoop.set!(date, { recovery: r.whoopRecovery, sleepHours: r.whoopSleep }); onSave(r, lighter); };
+  const save = async (lighter: boolean) => { onSave(r, lighter); };
   return (
     <Sheet open={open} onClose={onClose} title="Quick readiness check">
       <div className="col">
@@ -227,11 +220,6 @@ export function ReadinessSheet({ open, date, onClose, onSave }: { open: boolean;
         {r.pain && <input className="input" placeholder="Where? (e.g. left shoulder)" value={r.painNote ?? ''} onChange={(e) => setR({ ...r, painNote: e.target.value })} />}
         <div className="field">Soreness<Stepper value={r.soreness} onChange={(v) => setR({ ...r, soreness: v })} labels={['Fresh', 'Very sore']} /></div>
         <div className="field">Energy<Stepper value={r.energy} onChange={(v) => setR({ ...r, energy: v })} labels={['Drained', 'Great']} /></div>
-        <div className="grid2">
-          <label className="field">WHOOP recovery %<NumInput value={r.whoopRecovery ?? ''} onChange={(v) => setR({ ...r, whoopRecovery: v === '' ? undefined : v })} placeholder="optional" /></label>
-          <label className="field">WHOOP sleep (h)<NumInput value={r.whoopSleep ?? ''} onChange={(v) => setR({ ...r, whoopSleep: v === '' ? undefined : v })} placeholder="optional" /></label>
-        </div>
-        {zone && <span className={`chip ${zone === 'green' ? 'good' : zone === 'yellow' ? 'warn' : 'bad'}`} style={{ alignSelf: 'flex-start' }}>{zone.toUpperCase()}</span>}
         {adv.lines.length > 0 && <div className={`card ${adv.level === 'low' ? 'danger' : adv.level === 'caution' ? 'warn' : 'good'} small`} style={{ marginBottom: 0 }}>{adv.lines.join(' ')}</div>}
         <button className="btn primary" onClick={() => save(false)}>Save and keep lifting</button>
         <button className="btn" onClick={() => save(true)}>Switch to the lighter version</button>

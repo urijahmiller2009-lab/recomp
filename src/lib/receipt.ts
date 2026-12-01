@@ -213,64 +213,24 @@ export async function prepareImage(file: Blob, maxSide = 1600, quality = 0.8): P
   return new Promise((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('Could not compress the photo.'))), 'image/jpeg', quality));
 }
 
-/** A grayscale, higher-contrast copy helps on-device text reading. */
-async function ocrCanvas(img: Blob): Promise<HTMLCanvasElement> {
-  const bmp = await createImageBitmap(img);
-  const k = Math.max(1, 1400 / Math.max(bmp.width, bmp.height)); // small screenshots read better upscaled
-  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
-  const ctx = cv.getContext('2d')!; ctx.drawImage(bmp, 0, 0, cv.width, cv.height);
-  const d = ctx.getImageData(0, 0, cv.width, cv.height); const px = d.data;
-  let sum = 0; for (let i = 0; i < px.length; i += 4) sum += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-  const mean = sum / (px.length / 4); const dark = mean < 110; // dark-mode screenshots: invert to dark text on light
-  for (let i = 0; i < px.length; i += 4) {
-    let g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-    if (dark) g = 255 - g;
-    g = clamp((g - 128) * 1.35 + 128, 0, 255);
-    px[i] = px[i + 1] = px[i + 2] = g;
-  }
-  ctx.putImageData(d, 0, 0);
-  return cv;
-}
-
-const OCR_BASE = () => new URL(`${import.meta.env.BASE_URL}ocr/`, location.href).href;
-const SIMD_TEST = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
-const hasSimd = () => { try { return WebAssembly.validate(SIMD_TEST); } catch { return false; } };
-let workerP: Promise<any> | null = null;
-/** Fetch the reader through the app (so the service worker caches it for offline) and start Tesseract. */
-async function getOcrWorker(onProgress?: (p: number, status: string) => void): Promise<any> {
-  if (workerP) return workerP;
-  workerP = (async () => {
-    const base = OCR_BASE();
-    const blobUrl = async (file: string) => { const r = await fetch(base + file); if (!r.ok) throw new Error(`Couldn't load the receipt reader (${r.status}). Open this screen once while online.`); return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'application/javascript' })); };
-    const [workerPath, core] = await Promise.all([blobUrl('worker.min.js'), blobUrl(hasSimd() ? 'tesseract-core-simd-lstm.wasm.js' : 'tesseract-core-lstm.wasm.js')]);
-    const T: any = await import('tesseract.js');
-    return T.createWorker('eng', 1, {
-      workerPath, workerBlobURL: false, corePath: `${core}#.js`, langPath: base.replace(/\/$/, ''), gzip: true,
-      logger: (m: any) => onProgress?.(m.progress ?? 0, m.status ?? ''),
-    });
-  })();
-  workerP.catch(() => { workerP = null; });
-  return workerP;
-}
-export async function ocrImages(imgs: Blob[], onProgress?: (p: number, status: string) => void): Promise<string> {
-  const w = await getOcrWorker(onProgress);
-  const parts: string[] = [];
-  for (const img of imgs) { const { data } = await w.recognize(await ocrCanvas(img)); parts.push(data.text ?? ''); }
-  return parts.join('\n');
-}
-/** Load the reader + English model once while online so it also works in airplane mode. */
-export async function warmOcr(): Promise<boolean> {
-  try { await getOcrWorker(); localStorage.setItem('recomp.ocrReady', '1'); return true; } catch { return false; }
-}
-/** Free the reader's memory (the downloaded files stay cached). */
-let holds = 0;
-/** The receipt screen holds the reader while it is open so a background warm-up never stops it mid-read. */
-export function holdOcr() { holds++; return () => { holds = Math.max(0, holds - 1); }; }
-export async function stopOcr() { if (holds > 0) return; const p = workerP; workerP = null; try { (await p)?.terminate(); } catch { /* ignore */ } }
-export const ocrWarmed = () => { try { return localStorage.getItem('recomp.ocrReady') === '1'; } catch { return false; } };
-
 export async function readWithClaude(settings: Settings, imgs: Blob[], today: ISODate, signal?: AbortSignal): Promise<ReturnType<typeof parseReceiptAI>> {
   const images = await Promise.all(imgs.map(blobToB64));
   const text = await callClaude(settings, RECEIPT_SYSTEM, [{ role: 'user', content: receiptPrompt(today) }], images, { maxTokens: 8000, signal });
+  return parseReceiptAI(text);
+}
+
+// ---------------- food photo -> estimate ----------------
+export const PHOTO_SYSTEM = `You estimate the nutrition of food in photos for a high-school athlete's food log. You only return JSON.`;
+export function photoPrompt(hint = '') {
+  return `Identify each food or drink in the photo and estimate the portion shown and its nutrition.${hint ? ` The user says: "${hint.replace(/"/g, "'")}".` : ''}
+Return ONLY one JSON object (no prose, no markdown):
+{"readable": true, "restaurant": "restaurant name if obvious from packaging/plate, else empty", "date": null,
+ "items": [{"name": "Grilled chicken breast", "quantity": 1, "modifiers": [], "serving": "about 6 oz cooked",
+   "kcal": 280, "protein_g": 52, "carbs_g": 0, "fat_g": 6, "confidence": "high|medium|low", "assumes": "what the portion estimate is based on"}]}
+Rules: one entry per distinct food (split a plate into its parts: protein, starch, vegetables, sauce). Nutrition is for the portion visible (quantity 1 = everything of that food in the photo). Use scale cues (plate ~10-11 in, fork, hand, packaging). If it's clearly a known restaurant or packaged item, use its published nutrition. If the photo isn't food or is too unclear, return {"readable": false, "restaurant": "", "date": null, "items": []}.`;
+}
+export async function readFoodPhoto(settings: Settings, img: Blob, hint: string, signal?: AbortSignal) {
+  const image = await blobToB64(img);
+  const text = await callClaude(settings, PHOTO_SYSTEM, [{ role: 'user', content: photoPrompt(hint) }], [image], { maxTokens: 6000, signal });
   return parseReceiptAI(text);
 }

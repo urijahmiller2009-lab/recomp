@@ -1,4 +1,3 @@
-import { warmOcr, ocrWarmed } from '../lib/receipt';
 import { mealTimes } from '../lib/defaults';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -23,14 +22,13 @@ export function SettingsScreen({ route }: { route: Route }) {
   const s = useLiveQuery(() => db.settings.get('main'), []);
   if (!s) return null;
   const put = (patch: Partial<Settings>) => db.settings.put({ ...s, ...patch });
-  const TABS = [['account', 'Account'], ['targets', 'Targets'], ['schedule', 'Schedule'], ['lifting', 'Lifting'], ['food', 'Food'], ['meds', 'Meds & supplements'], ['coach', 'Coach'], ['data', 'Backup']].map(([id, label]) => ({ id, label, path: `/settings/${id}` }));
+  const TABS = [['account', 'Account'], ['targets', 'Targets'], ['schedule', 'Schedule'], ['lifting', 'Lifting'], ['food', 'Food'], ['coach', 'AI photos'], ['data', 'Backup']].map(([id, label]) => ({ id, label, path: `/settings/${id}` }));
   const cur = sec ?? 'targets';
   let body;
   switch (cur) {
     case 'schedule': body = <Schedule s={s} put={put} />; break;
     case 'lifting': body = <Lifting s={s} put={put} />; break;
     case 'food': body = <FoodSettings s={s} put={put} />; break;
-    case 'meds': body = <MedsSettings />; break;
     case 'coach': body = <CoachSettings s={s} put={put} />; break;
     case 'data': body = <DataSettings s={s} />; break;
     case 'account': body = <AccountSettings s={s} put={put} />; break;
@@ -70,27 +68,10 @@ function FoodSettings({ s, put }: { s: Settings; put: (p: Partial<Settings>) => 
           {(['lunch', 'snack', 'dinner'] as const).map((k) => <label key={k} className="field">{k === 'lunch' ? 'Lunch from' : k === 'snack' ? 'Snack from' : 'Dinner from'}<input className="input" type="time" value={mealTimes(s)[k]} onChange={(e) => e.target.value && put({ mealTimes: { ...mealTimes(s), [k]: e.target.value } })} /></label>)}
         </div>
       </div>
-      <div className="card col">
-        <div className="b">Receipts</div>
-        <label className="row between"><span className="small">Keep receipt photos<br /><span className="muted">Off: only the items are saved, the photo is thrown away after review.</span></span><input type="checkbox" checked={!!s.keepReceiptPhotos} onChange={(e) => put({ keepReceiptPhotos: e.target.checked })} style={{ width: 24, height: 24, flex: 'none' }} /></label>
-        <OcrStatus />
-      </div>
       <div className="card list">
         <Row label="Water goal (oz)"><NumInput value={s.waterGoal} onChange={(v) => v !== '' && put({ waterGoal: v })} /></Row>
         <Row label="Water goal, practice days"><NumInput value={s.waterGoalPractice} onChange={(v) => v !== '' && put({ waterGoalPractice: v })} /></Row>
       </div>
-      <button className="card row between" style={{ width: '100%', textAlign: 'left' }} onClick={() => nav('/food/likes')}><div><div className="b">Likes & dislikes</div><div className="small muted">Foods the suggestions and Coach must follow</div></div><Icon name="right" /></button>
-    </div>
-  );
-}
-
-function OcrStatus() {
-  const [ready, setReady] = useState(ocrWarmed());
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="row between">
-      <span className="small">Receipt reader on this phone<br /><span className="muted">{ready ? 'Ready, works in airplane mode.' : 'Downloads once (about 7 MB), then works offline.'}</span></span>
-      {!ready && <button className="btn sm" disabled={busy || !navigator.onLine} onClick={async () => { setBusy(true); setReady(await warmOcr()); setBusy(false); }}>{busy ? 'Getting it...' : 'Get it now'}</button>}
     </div>
   );
 }
@@ -198,9 +179,10 @@ function Lifting({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void 
   const all = [...EXERCISES, ...custom].filter((e) => e.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <div>
+      <div className="group-body mb">
+        {([['Maxes', '/lift/maxes'], ['Workout templates', '/lift/templates'], ['Events (games, travel)', '/lift/events'], ['Workout history', '/lift/history']] as const).map(([l, path]) => <button key={path} className="row-item" onClick={() => nav(path)}><div className="grow">{l}</div><Icon name="right" size={18} /></button>)}
+      </div>
       <div className="card list">
-        <Row label="Rest timer (seconds)" sub="Default 2:30"><NumInput value={s.restTimerSec} onChange={(v) => v !== '' && put({ restTimerSec: v })} /></Row>
-        <Row label="Sound" sub="Short beep when the rest timer ends"><input type="checkbox" checked={s.soundOn !== false} onChange={(e) => put({ soundOn: e.target.checked })} style={{ width: 24, height: 24 }} aria-label="Sound on" /></Row>
         <div className="li"><div className="grow"><div className="small">Rotation start</div><div className="tiny muted">Week A = Day 1 + Day 2</div></div><input type="date" className="input" style={{ width: 160 }} value={s.rotationStart} onChange={(e) => put({ rotationStart: e.target.value })} /></div>
       </div>
       <h3 className="mb">Weight steps per exercise</h3>
@@ -222,18 +204,14 @@ export function CoachSettings({ s, put }: { s: Settings; put: (p: Partial<Settin
   const [show, setShow] = useState(false);
   return (
     <div>
+      <div className="card small">Snap a photo of your food and Claude estimates what's on the plate and the macros. Add your Anthropic API key to do it right in the app; without a key, the app gives you a question to paste into the Claude app instead.</div>
       <div className="card col">
-        <div className="b">Mode A: Ask Claude (free)</div>
-        <div className="small muted">No setup. The Coach tab copies a prompt for the Claude app and imports the answer.</div>
-      </div>
-      <div className="card col">
-        <div className="b">Mode B: Built-in (API key)</div>
+        <div className="b">Anthropic API key</div>
         <div className="small muted">Your key is stored only in this phone's IndexedDB. It is never in the code or the repo and is sent only to api.anthropic.com. Exports leave it out.</div>
         <div className="row"><input className="input" type={show ? 'text' : 'password'} placeholder="sk-ant-..." value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" /><button className="btn sm" onClick={() => setShow(!show)}>{show ? 'Hide' : 'Show'}</button></div>
         <div className="row"><button className="btn primary grow" onClick={() => { put({ apiKey: key.trim() || undefined }); toast('Saved'); }}>Save key</button>{s.apiKey && <button className="btn ghost danger" onClick={() => { setKey(''); put({ apiKey: undefined }); }}>Remove</button>}</div>
         <label className="field">Model<input className="input" value={s.model} onChange={(e) => put({ model: e.target.value })} /></label>
       </div>
-      <label className="card row between"><span className="small">Let Coach see my progress photos</span><input type="checkbox" checked={s.coachSeesPhotos} onChange={(e) => put({ coachSeesPhotos: e.target.checked })} style={{ width: 24, height: 24 }} /></label>
     </div>
   );
 }
