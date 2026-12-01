@@ -35,7 +35,7 @@ export function rankByTimeOfDay(entries: DiaryEntry[], meal: Meal, mode: 'recent
 }
 
 /** Water buttons: most-used first (+16 oz by default). */
-export function waterOrder(counts: Record<string, number>, sizes = [16, 8, 24]): number[] {
+export function waterOrder(counts: Record<string, number>, sizes = [16, 12, 8, 24]): number[] {
   return [...sizes].sort((a, b) => (counts[b] ?? 0) - (counts[a] ?? 0) || sizes.indexOf(a) - sizes.indexOf(b));
 }
 

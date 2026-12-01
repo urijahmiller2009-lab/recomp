@@ -109,7 +109,7 @@ function WaterRow({ date, entries, goal }: { date: string; entries: { id?: numbe
       <div className="group-h"><span>Water</span><span className="num">{oz} / {goal} oz</span></div>
       <div className="group-body"><div className="row-item static">
         <div className="mac-bar grow"><i style={{ width: `${Math.min(100, (oz / goal) * 100)}%`, background: 'var(--water)' }} /></div>
-        {waterOrder(counts).slice(0, 2).map((n) => <button key={n} className="text-btn" data-testid={`water-${n}`} onClick={() => add(n)}>+{n} oz</button>)}
+        {waterOrder(counts).slice(0, 3).map((n) => <button key={n} className="text-btn" data-testid={`water-${n}`} onClick={() => add(n)}>+{n} oz</button>)}
       </div></div>
     </section>
   );

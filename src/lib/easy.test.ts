@@ -34,8 +34,8 @@ describe('smart defaults', () => {
     expect(rankByTimeOfDay(xs, 'breakfast', 'frequent')[0]).not.toBe(1);
   });
   it('water: +16 first, then most used', () => {
-    expect(waterOrder({})).toEqual([16, 8, 24]);
-    expect(waterOrder({ 24: 5, 16: 2 })).toEqual([24, 16, 8]);
+    expect(waterOrder({})).toEqual([16, 12, 8, 24]);
+    expect(waterOrder({ 24: 5, 16: 2 })).toEqual([24, 16, 12, 8]);
   });
   it('reps start at the low end of the target', () => { expect(repLow('8-10')).toBe(8); expect(repLow('7-10')).toBe(7); expect(repLow('8+')).toBe(8); });
 });
