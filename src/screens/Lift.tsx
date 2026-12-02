@@ -5,7 +5,9 @@ import { db } from '../db';
 import type { Route } from '../lib/router';
 import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
-import { Empty } from '../components/ui';
+import { Empty, Bar } from '../components/ui';
+import { ExerciseCard } from '../components/kit';
+import { cardioBlocks, fmtSec, fmtClock } from '../lib/cardioBlocks';
 import { TopBar, DateNav, useSwipe } from '../components/nav';
 import { useToday, useCtx, usePlans, act } from '../lib/hooks';
 import { weekDates, fmtShort, DOW_SHORT, addDays, dow } from '../lib/dates';
@@ -94,16 +96,46 @@ function LiftDay({ ctx, p }: { ctx: Ctx; p: DayPlan }) {
   return <Workout key={p.date} initial={s} title={title} />;
 }
 
+/** Cardio laid out like a lift: numbered cards for warm-up, intervals and cool-down, each round a row to check off. */
 function CardioDay({ p }: { p: DayPlan }) {
   const c = p.cardio!;
   const done = p.sessions.find((s) => s.kind === 'cardio' && s.status === 'done');
+  const key = `cardioChecks:${p.date}:${c.id}`;
+  const [checks, setChecks] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; } });
+  useEffect(() => { try { setChecks(JSON.parse(localStorage.getItem(key) || '{}')); } catch { setChecks({}); } }, [key]);
+  const toggle = (k: string) => { const n = { ...checks, [k]: !checks[k] }; setChecks(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* private mode */ } };
+  const blocks = cardioBlocks(c);
+  const rows = blocks.flatMap((b, bi) => Array.from({ length: b.rounds }, (_, r) => `${bi}-${r}`));
+  const doneRows = done ? rows.length : rows.filter((k) => checks[k]).length;
+  const blockDone = (bi: number) => !!done || blocks[bi] && Array.from({ length: blocks[bi].rounds }, (_, r) => checks[`${bi}-${r}`]).every(Boolean);
   return (
-    <div className="card">
-      <div className="row between"><h2>{c.name}</h2>{done && <span style={{ color: 'var(--good)' }}><Icon name="check" size={20} stroke={3} /></span>}</div>
-      <div className="sub mt">{c.minutes} min, {c.machine}</div>
-      <div className="mt small" style={{ lineHeight: 1.5 }}>{c.settings}</div>
-      {done ? <div className="sub mt">Logged: {done.cardio?.minutes} min{done.cardio?.whoopKcal || done.cardio?.machineKcal ? `, ${done.cardio?.whoopKcal ?? done.cardio?.machineKcal} cal` : ''}</div>
-        : <button className="btn primary block mt" onClick={() => nav(`/lift/cardio?date=${p.date}`)}>Log cardio</button>}
+    <div>
+      <div className="card accent">
+        <div className="row between"><h2 style={{ fontSize: 22 }}>{c.name}</h2>{done && <span className="chip good"><Icon name="check" size={14} />Logged</span>}</div>
+        <div className="small muted mt" style={{ marginTop: 4 }}>{c.machine} | {c.minutes} min | goal ~{c.goalKcal} cal</div>
+        <div className="row between small mt"><span>{doneRows} of {rows.length} done</span></div>
+        <div className="mt" style={{ marginTop: 6 }}><Bar value={doneRows} goal={rows.length} color="var(--good)" /></div>
+        <div className="small muted mt" style={{ lineHeight: 1.5 }}>{c.settings}</div>
+      </div>
+      {blocks.map((b, bi) => (
+        <ExerciseCard key={bi} index={bi} name={b.rounds > 1 ? `${b.name} x ${b.rounds}` : b.name} done={blockDone(bi)}
+          sub={b.rounds > 1 ? `${b.round.map((x) => `${fmtSec(x.sec)} ${x.label.toLowerCase()}`).join(' + ')}, ${fmtSec(b.totalSec)} total` : fmtSec(b.totalSec)}>
+          {b.rounds > 1 && <div className="small mt" style={{ lineHeight: 1.5 }}>{b.round.map((x) => <div key={x.label}><b style={x.work ? { color: 'var(--accent)' } : undefined}>{x.label}</b> {fmtSec(x.sec)}: {x.detail}</div>)}</div>}
+          {b.rounds === 1 && <div className="small mt">{b.round[0].detail}</div>}
+          {Array.from({ length: b.rounds }, (_, r) => {
+            const k = `${bi}-${r}`;
+            return (
+              <div key={k} className="row" style={{ padding: '5px 0', gap: 10 }}>
+                <span className="b center" style={{ width: 30 }}>{b.rounds > 1 ? r + 1 : ''}</span>
+                <div className="grow small num" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.rounds > 1 ? b.round.map((x) => `${x.label} ${fmtClock(x.sec)}`).join(' · ') : 'Mark done'}</div>
+                <button className={`check ${done || checks[k] ? 'on' : ''}`} onClick={() => toggle(k)} aria-label={b.rounds > 1 ? `Round ${r + 1} done` : `${b.name} done`}><Icon name="check" size={24} stroke={2.6} /></button>
+              </div>
+            );
+          })}
+        </ExerciseCard>
+      ))}
+      {done ? <div className="card small">Logged: {done.cardio?.minutes} min{done.cardio?.whoopKcal || done.cardio?.machineKcal ? `, ${done.cardio?.whoopKcal ?? done.cardio?.machineKcal} cal` : ''}</div>
+        : <button className={`btn block ${doneRows ? 'primary' : ''}`} onClick={() => nav(`/lift/cardio?date=${p.date}`)}>{doneRows ? 'Finish and log cardio' : 'Log cardio / pick a different one'}</button>}
     </div>
   );
 }
