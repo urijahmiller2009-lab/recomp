@@ -15,7 +15,7 @@ export function amountLabel(food: Food, servings: number): string {
   const n = s.qty * servings;
   const unitWord = s.unit === 'piece' ? (s.label?.replace(/^1\s+/, '').split('(')[0].trim() || 'piece') : s.unit;
   if (s.unit === 'serving') return s.label ? `${fmtServ(servings)} x ${s.label}` : `${fmtServ(servings)} serving${servings === 1 ? '' : 's'}`;
-  return `${fmtServ(n)} ${unitWord}`.trim();
+  return `${fmtServ(n)} ${unitWord === 'cup' && n !== 1 ? 'cups' : unitWord}`.trim();
 }
 
 export async function logFood(date: ISODate, meal: Meal, food: Food, servings: number, extra: { templateId?: string; planned?: boolean; recipeId?: string } = {}) {
