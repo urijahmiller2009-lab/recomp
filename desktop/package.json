@@ -1,0 +1,16 @@
+{
+  "name": "recomp-desktop",
+  "productName": "Recomp",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "icon": "bash make-icon.sh",
+    "package": "bash make-icon.sh && electron-packager . Recomp --platform=darwin --arch=arm64 --out=out --overwrite --icon=build/icon.icns --app-bundle-id=app.recomp.desktop --extend-info=extend-info.plist --ignore='^/(out|build|make-icon\\.sh|extend-info\\.plist)$'"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.5.0"
+  }
+}

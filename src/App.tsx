@@ -12,6 +12,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { setMealTimesCache } from './lib/defaults';
 import { setSoundOn } from './lib/hooks';
+import { DesktopBridge, desktopBridge } from './components/DesktopBridge';
+const IN_MAC_APP = !!desktopBridge();
 
 const TABS = [
   { id: 'food', label: 'Food', icon: 'food' },
@@ -83,6 +85,7 @@ export function App() {
   return (
     <>
       <UpdateBanner />
+      {IN_MAC_APP && <DesktopBridge />}
       <main className="app"><Suspense fallback={null}>{screen}</Suspense></main>
       <nav className="tabbar">
         <div className="tabbar-inner">
