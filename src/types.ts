@@ -53,6 +53,8 @@ export interface ExerciseLog {
   exId: string; // the actual exercise done (substitute keeps own id)
   name: string;
   plannedExId?: string;
+  /** swapped in by ankle-safe mode */
+  ankle?: boolean;
   sets: SetLog[];
   group?: string; // superset group letter
   pctNote?: string; // e.g. "5 x 3 @ 75%"
@@ -152,6 +154,10 @@ export interface MacroChange { id?: number; date: ISODate; from: number; to: num
 
 export interface Settings {
   id: 'main';
+  /** Healing ankle: no-impact cardio, seated/lying leg exercises. */
+  ankleSafe?: boolean;
+  /** Upper and lower split days swap places every other week. */
+  alternateSplits?: boolean;
   proteinTarget: number; proteinMin: number; proteinMax: number;
   fatTarget: number;
   maintenanceStart: number; maintenanceOverride?: number | null;

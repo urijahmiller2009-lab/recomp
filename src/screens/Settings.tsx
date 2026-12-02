@@ -182,6 +182,10 @@ function Lifting({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void 
       <div className="group-body mb">
         {([['Maxes', '/lift/maxes'], ['Workout templates', '/lift/templates'], ['Events (games, travel)', '/lift/events'], ['Workout history', '/lift/history']] as const).map(([l, path]) => <button key={path} className="row-item" onClick={() => nav(path)}><div className="grow">{l}</div><Icon name="right" size={18} /></button>)}
       </div>
+      <div className="card list mb">
+        <label className="li"><div className="grow"><div className="small">Swap upper and lower each week</div><div className="tiny muted">One week upper is Tuesday and lower is Saturday, the next week they trade.</div></div><input type="checkbox" data-testid="alternate-splits" checked={!!s.alternateSplits} onChange={(e) => put({ alternateSplits: e.target.checked })} style={{ width: 22, height: 22 }} /></label>
+        <label className="li"><div className="grow"><div className="small">Ankle-safe mode</div><div className="tiny muted">Cardio is elliptical or walking only. Leg days use seated and lying machines (no lunges, calf raises or standing lifts). Turn off when the ankle is healed.</div></div><input type="checkbox" data-testid="ankle-safe" checked={!!s.ankleSafe} onChange={(e) => put({ ankleSafe: e.target.checked })} style={{ width: 22, height: 22 }} /></label>
+      </div>
       <div className="card list">
         <div className="li"><div className="grow"><div className="small">Rotation start</div><div className="tiny muted">Week A = Day 1 + Day 2</div></div><input type="date" className="input" style={{ width: 160 }} value={s.rotationStart} onChange={(e) => put({ rotationStart: e.target.value })} /></div>
       </div>

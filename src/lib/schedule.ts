@@ -2,7 +2,7 @@
 import type { Settings, CalEvent, DayOverride, Session, SlotResolution, SlotKind, ISODate, DayTemplate, MacroTier } from '../types';
 import { addDays, dow, weekStart, daysBetween, inRange, weekDates } from './dates';
 import { SPLIT_BASE } from '../data/exercises';
-import { CARDIO1, CARDIO2, type CardioOption } from '../data/cardio';
+import { ALL_CARDIO, cardioList, type CardioOption } from '../data/cardio';
 
 export interface Ctx {
   settings: Settings; events: CalEvent[]; overrides: DayOverride[]; sessions: Session[]; resolutions: SlotResolution[]; today: ISODate;
@@ -27,15 +27,25 @@ function gameWeek(ctx: Ctx, d: ISODate) { return weekDates(d).some((x) => isGame
 export function weekIndex(ctx: Ctx, d: ISODate) { return Math.floor(daysBetween(weekStart(ctx.settings.rotationStart), weekStart(d)) / 7); }
 
 export function cardioOptionFor(ctx: Ctx, d: ISODate, slot: 'cardio1' | 'cardio2', chosen?: string): CardioOption {
-  const list = slot === 'cardio1' ? CARDIO1 : CARDIO2;
-  if (chosen) { const c = list.find((x) => x.id === chosen); if (c) return c; }
-  const i = ((weekIndex(ctx, d) % 3) + 3) % 3;
-  return slot === 'cardio1' ? list[i] : list[0];
+  if (chosen) { const c = ALL_CARDIO.find((x) => x.id === chosen && x.slot === slot); if (c) return c; }
+  const list = cardioList(slot, !!ctx.settings.ankleSafe);
+  const n = list.length;
+  const i = ((weekIndex(ctx, d) % n) + n) % n;
+  return slot === 'cardio1' || ctx.settings.ankleSafe ? list[i] : list[0];
+}
+
+/** Every other week the upper and lower split days trade places (e.g. Tue upper / Sat lower,
+ *  then Tue lower / Sat upper), counted from the rotation start week. */
+export function alternated(ctx: Ctx, d: ISODate, base: DayTemplate): DayTemplate {
+  if (!ctx.settings.alternateSplits || (base.slot !== 'upper' && base.slot !== 'lower') || weekIndex(ctx, d) % 2 === 0) return base;
+  const slot = base.slot === 'upper' ? 'lower' : 'upper';
+  const label = base.label.replace(/\b(Upper|Lower)\b/, slot === 'upper' ? 'Upper' : 'Lower');
+  return { ...base, slot, label };
 }
 
 /** Slot after user overrides and event rules (no rotation). */
 export function resolveSlot(ctx: Ctx, d: ISODate) {
-  const base = ctx.settings.schedule[dow(d)];
+  const base = alternated(ctx, d, ctx.settings.schedule[dow(d)]);
   const ov = ctx.overrides.find((o) => o.date === d);
   let slot: SlotKind = ov?.slot !== undefined && ov.slot !== null ? ov.slot : ov?.slot === null ? 'rest' : base.slot;
   let tier: MacroTier = base.tier;

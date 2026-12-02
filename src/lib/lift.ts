@@ -1,9 +1,9 @@
 import { db, getKV, setKV } from '../db';
 import type { Session, ExerciseLog, Readiness, Settings, Target, ISODate, ExerciseDef, SetLog, Template } from '../types';
-import { EX_BY_ID, findExercise, splitPlan, SPLIT_BASE } from '../data/exercises';
+import { EX_BY_ID, findExercise, splitPlan, SPLIT_BASE, blockOf } from '../data/exercises';
 import { parsePct, pctWeight, nextTarget, defaultStep, comebackActive, comebackWeight, detectPR, bestE1rm, e1rm, suggestLighterWeek, type NextTarget } from './progression';
 import { exerciseHistory } from './analysis';
-import { type Ctx } from './schedule';
+import { type Ctx, weekIndex } from './schedule';
 import { today as todayISO } from './dates';
 
 export async function customExercises(): Promise<ExerciseDef[]> { return db.customExercises.toArray(); }
@@ -30,17 +30,16 @@ export function readinessAdvice(r?: Readiness): { level: 'low' | 'caution' | 'ok
 /** Build a split session from the plan (+ add-ons), applying stored substitutes. */
 export async function buildSplitSession(ctx: Ctx, date: ISODate, splitDay: 1 | 2 | 3 | 4, readiness: Readiness | undefined, lighter: boolean): Promise<Session> {
   const subs = await getSubs();
-  const plan = splitPlan(splitDay);
+  const plan = splitPlan(splitDay, { block: blockOf(weekIndex(ctx, date)), ankleSafe: !!ctx.settings.ankleSafe });
   const custom = await customExercises();
   const exercises: ExerciseLog[] = plan.map((p) => {
     const actual = subs[p.exId] ?? p.exId;
     const def = findExercise(actual, custom);
     const n = lighter ? 1 : p.sets;
     const name = actual === p.exId && p.name ? p.name : def.name;
-    return { exId: def.id, name, plannedExId: p.exId, reps: p.reps, note: p.note, addon: p.addon, sets: Array.from({ length: n }, () => ({ w: 0, r: 0, done: false })) };
+    return { exId: def.id, name, plannedExId: p.exId, reps: p.reps, note: p.note, addon: p.addon, ankle: p.ankle, sets: Array.from({ length: n }, () => ({ w: 0, r: 0, done: false })) };
   });
   await prefillWeights(exercises, ctx.settings, date);
-  void ctx;
   return { date, kind: 'split', splitDay, name: SPLIT_BASE[splitDay].title, category: splitDay % 2 ? 'upper' : 'lower', status: 'in-progress', relation: 'planned', exercises, readiness, startedAt: Date.now(), lighter };
 }
 

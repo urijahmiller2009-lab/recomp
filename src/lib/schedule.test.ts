@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS } from '../db';
 import type { Session } from '../types';
 
 const ctx = (today: string, sessions: Session[] = [], extra: Partial<Ctx> = {}): Ctx => ({
-  settings: { ...DEFAULT_SETTINGS, schedule: DEFAULT_SCHEDULE }, events: PRELOADED_EVENTS.map((e, i) => ({ ...e, id: i + 1 })),
+  settings: { ...DEFAULT_SETTINGS, schedule: DEFAULT_SCHEDULE, alternateSplits: false }, events: PRELOADED_EVENTS.map((e, i) => ({ ...e, id: i + 1 })),
   overrides: [], sessions, resolutions: [], today, ...extra,
 });
 const split = (date: string, splitDay: 1 | 2 | 3 | 4): Session => ({ date, kind: 'split', splitDay, name: '', status: 'done', exercises: [], finishedAt: 1 });
@@ -17,9 +17,10 @@ describe('rotation', () => {
     // Sat Dec 5 is during the college visit: lower skipped
     expect(p['2026-12-05'].slot).toBe('rest');
   });
-  it('college visit: skips Fri cardio, Sat lower, Sun cardio; Day 2 stays next', () => {
+  it('college visit (leave Sat): Fri is ankle-safe cardio, skips Sat lower and Sun cardio; Day 2 stays next', () => {
     const p = buildPlans(ctx('2026-11-29', [split('2026-12-01', 1)]), ['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-08', '2026-12-12', '2026-12-19']);
-    expect(p['2026-12-04'].walkingCounts).toBe(true);
+    expect(p['2026-12-04'].slot).toBe('cardio1');
+    expect(p['2026-12-04'].cardio?.id).toBe('c1d');
     expect(p['2026-12-05'].slot).toBe('rest');
     expect(p['2026-12-06'].walkingCounts).toBe(true);
     expect(p['2026-12-08'].splitDay).toBe(3);

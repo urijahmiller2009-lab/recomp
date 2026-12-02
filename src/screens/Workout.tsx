@@ -122,7 +122,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
         return (
           <ExerciseCard key={ei} cardRef={(el) => { refs.current[ei] = el; }} index={ei} name={e.name} done={done} onOptions={() => setSubFor(ei)}
             superset={!!e.group && (groups[ei - 1] === e.group || groups[ei + 1] === e.group)}
-            sub={e.plannedExId && e.plannedExId !== e.exId ? `Sub for ${EX_BY_ID[e.plannedExId]?.name}` : undefined}>
+            sub={e.plannedExId && e.plannedExId !== e.exId ? `Sub for ${EX_BY_ID[e.plannedExId]?.name}` : e.ankle ? 'Ankle-safe swap (seated/lying)' : undefined}>
             <div className="ex-sets mt">{e.sets.length} x {reps}{e.note ? <span className="small muted" style={{ fontWeight: 500 }}> {e.note}</span> : null}</div>
             <div className="mt" style={{ marginTop: 6 }}>
               {t ? <div className="target">Target: {t.weight} lb x {t.reps}{t.source === 'ai' ? ' (AI)' : ''}</div>

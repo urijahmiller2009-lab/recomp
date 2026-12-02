@@ -116,6 +116,8 @@ export const DEFAULT_SETTINGS: Settings = {
   coachSeesPhotos: true,
   dislikes: DEFAULT_DISLIKES, likes: DEFAULT_LIKES,
   rotationStart: '2026-11-30',
+  ankleSafe: true,
+  alternateSplits: true,
   heightIn: 73, goalWeightLo: 180, goalWeightHi: 195,
   waistTarget: [31, 32], ratioTarget: [1.55, 1.6],
   keepReceiptPhotos: false,
@@ -147,6 +149,12 @@ export async function seed() {
         await db.pantry.bulkAdd(['Peanut butter', 'Strawberry jelly', 'Honey', 'Olive oil', 'Teriyaki sauce', 'BBQ sauce', 'Salsa', 'Mayo (light)', 'Butter'].map((name) => ({ name, have: true })));
       }
       await db.kv.put({ key: 'seedVersion', value: 1 });
+    }
+    // Ursinus trip: leaving Saturday, not Friday (Friday is a cardio day).
+    if (!(await db.kv.get('fixUrsinus1'))) {
+      const ev = (await db.events.toArray()).find((e) => e.title === 'College visit (Ursinus)' && e.start === '2026-12-04');
+      if (ev?.id != null) await db.events.update(ev.id, { start: '2026-12-05' });
+      await db.kv.put({ key: 'fixUrsinus1', value: 1 });
     }
     const v = (await db.kv.get('seedVersion'))?.value ?? 1;
     if (v < 2) {

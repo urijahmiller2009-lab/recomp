@@ -14,7 +14,7 @@ export const DEFAULT_SCHEDULE: WeekSchedule = {
 };
 
 export const PRELOADED_EVENTS: CalEvent[] = [
-  { type: 'travel', title: 'College visit (Ursinus)', start: '2026-12-04', end: '2026-12-06', note: 'Walking counts as cardio.' },
+  { type: 'travel', title: 'College visit (Ursinus)', start: '2026-12-05', end: '2026-12-06', note: 'Walking counts as cardio.' },
   { type: 'tournament', title: 'Tournament', start: '2026-12-12', end: '2026-12-13', note: 'Games count as cardio.' },
 ];
 

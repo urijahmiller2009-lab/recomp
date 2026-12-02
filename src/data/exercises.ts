@@ -129,7 +129,7 @@ export function guessMuscles(name: string): Muscle[] {
   return [...new Set(m)];
 }
 
-export interface PlannedExercise { exId: string; sets: number; reps: string; addon?: boolean; group?: string; note?: 'each arm' | 'each leg'; name?: string }
+export interface PlannedExercise { exId: string; sets: number; reps: string; addon?: boolean; group?: string; note?: 'each arm' | 'each leg'; name?: string; ankle?: boolean }
 
 export const SPLIT_BASE: Record<1 | 2 | 3 | 4, { name: string; title: string; focus: string; lower: boolean; ex: string[] }> = {
   1: { name: 'Day 1 Upper', title: 'Day 1 - Upper (chest, back, arms)', focus: 'Chest, back, arms', lower: false, ex: ['plate-chest-press', 'upper-chest-fly', 'mid-chest-fly', 'sa-pulldown', 'lying-lat-pullover', 'incline-tri-pushdown', 'cable-curl'] },
@@ -152,8 +152,97 @@ export const SPLIT_PLANS: Record<1 | 2 | 3 | 4, PlannedExercise[]> = {
     X('oh-tri-ext'), X('cable-curl', 2, '7-10', { ...ADD, name: 'Cable or dumbbell curl' }), X('hanging-leg-raise', 3, '10-15 (ab wheel 8-12)', { ...ADD, name: 'Hanging leg raises or ab wheel' })],
 };
 
-/** Full planned list for a split day. (coreIndex kept for API compatibility.) */
-export function splitPlan(day: 1 | 2 | 3 | 4, _coreIndex = 0): PlannedExercise[] { return SPLIT_PLANS[day].map((x) => ({ ...x })); }
+// ---------- Variety: accessories rotate every 4-week block ----------
+// Each day's main lift stays the same so progress is easy to track. Every other exercise
+// swaps to another move for the same muscle at the start of each block. Lists are picked
+// for hypertrophy: machines, cables and dumbbells with a good stretch, all at Crunch.
+export const ANCHORS = new Set(['plate-chest-press', 'lat-row', 'hack-squat', 'leg-press-heels']);
+export const BLOCK_WEEKS = 4;
+export const ROTATIONS: Record<string, string[]> = {
+  'incline-press': ['incline-press', 'incline-machine-press', 'smith-incline', 'plate-incline-press'],
+  'upper-chest-fly': ['upper-chest-fly', 'incline-db-fly'],
+  'mid-chest-fly': ['mid-chest-fly', 'pec-deck', 'high-to-low-cable-fly'],
+  'db-stretch-fly': ['db-stretch-fly', 'pec-deck', 'mid-chest-fly'],
+  'pull-up': ['pull-up', 'neutral-grip-pull-up', 'chin-up'],
+  'sa-pulldown': ['sa-pulldown', 'kneeling-cable-pulldown', 'close-grip-pulldown', 'lat-pulldown'],
+  'lying-lat-pullover': ['lying-lat-pullover', 'machine-pullover', 'straight-arm-pulldown', 'db-pullover'],
+  'sa-low-row': ['sa-low-row', 'sa-db-row', 'meadows-row', 'chest-supported-row'],
+  'lateral-raise': ['lateral-raise', 'cable-lateral', 'machine-lateral', 'seated-lateral-raise'],
+  'cable-y-raise': ['cable-y-raise', 'incline-y-raise', 'cable-upright-row'],
+  'reverse-fly': ['reverse-fly', 'cable-rear-delt-fly', 'face-pull', 'db-rear-delt-fly'],
+  'cable-front-raise': ['cable-front-raise', 'machine-shoulder-press', 'seated-db-press'],
+  'incline-tri-pushdown': ['incline-tri-pushdown', 'db-skull-crusher', 'machine-tri-ext'],
+  'rope-pushdown': ['rope-pushdown', 'bar-pushdown', 'sa-cable-pushdown', 'db-oh-tri-ext'],
+  'oh-tri-ext': ['oh-tri-ext', 'db-oh-tri-ext', 'skull-crusher', 'machine-tri-ext'],
+  'cable-curl': ['cable-curl', 'bayesian-curl', 'db-preacher-curl', 'ez-curl', 'hammer-curl'],
+  'incline-db-curl': ['incline-db-curl', 'bayesian-curl', 'spider-curl', 'machine-preacher-curl'],
+  'hanging-leg-raise': ['hanging-leg-raise', 'captain-chair', 'ab-crunch-machine', 'reverse-crunch'],
+  'ab-wheel': ['ab-wheel', 'cable-crunch', 'decline-sit-up'],
+  'cable-crunch': ['cable-crunch', 'ab-crunch-machine', 'decline-sit-up'],
+  'hack-sissy': ['hack-sissy', 'sl-leg-extension', 'belt-squat'],
+  'bulgarian': ['bulgarian', 'smith-bulgarian', 'db-split-squat'],
+  'seated-ham-curl': ['seated-ham-curl', 'lying-ham-curl'],
+  'hack-calf': ['hack-calf', 'seated-calf', 'standing-calf', 'leg-press-calf'],
+  'leg-extension': ['leg-extension', 'sl-leg-extension', 'plate-leg-extension'],
+  'deficit-rdl': ['deficit-rdl', 'db-rdl', 'smith-rdl', 'stiff-leg-deadlift'],
+  'ghr-back-ext': ['ghr-back-ext', 'lying-ham-curl', 'standing-ham-curl'],
+};
+/** Done one arm or leg at a time, so sets count "each arm/leg". */
+const UNILATERAL: Record<string, 'each arm' | 'each leg'> = {
+  'sa-pulldown': 'each arm', 'kneeling-cable-pulldown': 'each arm', 'sa-low-row': 'each arm', 'sa-db-row': 'each arm', 'meadows-row': 'each arm',
+  'sa-cable-pushdown': 'each arm', 'bulgarian': 'each leg', 'smith-bulgarian': 'each leg', 'db-split-squat': 'each leg',
+  'sl-leg-extension': 'each leg', 'sl-leg-press': 'each leg', 'db-preacher-curl': 'each arm',
+};
+
+// ---------- Ankle-safe mode: lower days use seated or lying moves only ----------
+// Each ankle-loading move maps to replacements in order of preference (first one not already in the day wins).
+export const ANKLE_SWAPS: Record<string, string[]> = {
+  'hack-squat': ['leg-press', 'seated-leg-press'],
+  'leg-press-heels': ['leg-press', 'seated-leg-press'],
+  'belt-squat': ['leg-extension', 'sl-leg-extension', 'seated-leg-press'],
+  'hack-sissy': ['leg-extension', 'sl-leg-extension'],
+  'bulgarian': ['sl-leg-press', 'sl-leg-extension'], 'smith-bulgarian': ['sl-leg-press', 'sl-leg-extension'], 'db-split-squat': ['sl-leg-press', 'sl-leg-extension'],
+  // hinges become a hip thrust (glutes) so hamstring curls don't double up
+  'deficit-rdl': ['machine-hip-thrust', 'seated-ham-curl'], 'db-rdl': ['machine-hip-thrust', 'seated-ham-curl'], 'smith-rdl': ['machine-hip-thrust', 'seated-ham-curl'], 'stiff-leg-deadlift': ['machine-hip-thrust', 'seated-ham-curl'],
+  'ghr-back-ext': ['lying-ham-curl', 'seated-ham-curl'],
+  'standing-ham-curl': ['lying-ham-curl', 'seated-ham-curl'],
+  'hack-calf': ['hip-adduction', 'hip-abduction'], 'seated-calf': ['hip-adduction', 'hip-abduction'], 'standing-calf': ['hip-adduction', 'hip-abduction'], 'leg-press-calf': ['hip-adduction', 'hip-abduction'],
+};
+
+export interface SplitOpts { block?: number; ankleSafe?: boolean }
+/** Which 4-week block a week number falls in (week 0 = rotation start). */
+export const blockOf = (weekIdx: number) => Math.floor(Math.max(0, weekIdx) / BLOCK_WEEKS);
+
+/** Planned list for a split day. No block = the original program; with a block, accessories rotate. */
+export function splitPlan(day: 1 | 2 | 3 | 4, opts: SplitOpts | number = {}): PlannedExercise[] {
+  const { block, ankleSafe = false }: SplitOpts = typeof opts === 'number' ? {} : opts;
+  const out: PlannedExercise[] = [];
+  const used = new Set<string>();
+  for (const x of SPLIT_PLANS[day]) {
+    let id = x.exId;
+    const pool = ROTATIONS[id];
+    if (block !== undefined && pool && !ANCHORS.has(id)) {
+      // offset by day so the same move on two days (e.g. curls) gets different picks
+      const start = (block + day) % pool.length;
+      for (let k = 0; k < pool.length; k++) { const c = pool[(start + k) % pool.length]; if (!used.has(c)) { id = c; break; } }
+    }
+    let ankleNote = false;
+    if (ankleSafe && SPLIT_BASE[day].lower && ANKLE_SWAPS[id]) {
+      const alt = ANKLE_SWAPS[id].find((c) => !used.has(c));
+      if (alt) { id = alt; ankleNote = true; }
+    }
+    used.add(id);
+    const p: PlannedExercise = { ...x, exId: id };
+    if (id !== x.exId) {
+      delete p.name;
+      p.note = UNILATERAL[id];
+      if (/\(/.test(p.reps)) p.reps = p.reps.replace(/\s*\(.*\)/, '');
+      if (ankleNote) p.ankle = true;
+    }
+    out.push(p);
+  }
+  return out;
+}
 
 /** Rough session length: each set ~45 s of work + 2:15 rest. */
 export function estMinutes(totalSets: number) { return Math.round((totalSets * 3) / 5) * 5; }

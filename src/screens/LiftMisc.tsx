@@ -10,7 +10,7 @@ import { SPLIT_BASE, findExercise } from '../data/exercises';
 import { emptyExercise, prefillWeights, ensureCustomExercise, exerciseNames, fromTemplate } from '../lib/lift';
 import { restToday } from '../lib/scheduleActions';
 import { nav } from '../lib/router';
-import { CARDIO1, CARDIO2, CARDIO_CAP, type CardioOption, type Phase } from '../data/cardio';
+import { cardioList, CARDIO_CAP, type CardioOption, type Phase } from '../data/cardio';
 import { parsePct, pctWeight, bestE1rm, e1rm } from '../lib/progression';
 import { allLoggedExercises, exerciseHistory } from '../lib/analysis';
 
@@ -73,7 +73,7 @@ export function CardioScreen({ date }: { date?: string }) {
   const week = useLiveQuery(async () => { const ds = new Set(weekDates(d)); return (await db.sessions.toArray()).filter((s) => s.kind === 'cardio' && s.status === 'done' && ds.has(s.date)); }, [d]) ?? [];
   const latSets = useLiveQuery(async () => { const ds = new Set(weekDates(d)); return (await db.sessions.toArray()).filter((s) => ds.has(s.date) && s.status === 'done').flatMap((s) => s.exercises).filter((e) => findExercise(e.exId).muscles.includes('sideDelts')).reduce((a, e) => a + e.sets.filter((x) => x.done).length, 0); }, [d]) ?? 0;
   const slot: 'cardio1' | 'cardio2' = p?.slot === 'cardio2' || (p?.slot !== 'cardio1' && dow(d) === 0) ? 'cardio2' : 'cardio1';
-  const list = slot === 'cardio1' ? CARDIO1 : CARDIO2;
+  const list = cardioList(slot, !!ctx?.settings.ankleSafe);
   const [optId, setOptId] = useState<string | null>(null);
   const opt: CardioOption = list.find((x) => x.id === optId) ?? p?.cardio ?? list[0];
   const extra = prog[slot] ?? 0;
