@@ -6,12 +6,12 @@ import { Icon } from '../components/Icon';
 import { NumInput, Sheet, SubHeader } from '../components/ui';
 import { findExercise, TEMPO_TEXT, EX_BY_ID } from '../data/exercises';
 import { detectPR, parsePct, pctWeight, platesPerSide, e1rm } from '../lib/progression';
-import { readinessAdvice, prevSetsFor, lastSessionSets, finishSession, emptyExercise, ensureCustomExercise, exerciseNames, setSub, type FinishResult } from '../lib/lift';
+import { readinessAdvice, prevSetsFor, lastSessionSets, finishSession, emptyExercise, ensureCustomExercise, exerciseNames, setSub, setSchoolDay, type FinishResult } from '../lib/lift';
 import { beep, unlockAudio, toast, useOnline } from '../lib/hooks';
 import { aiReady, callClaude, buildContext, systemPrompt, sessionReviewRequest, parseCoach, validateTargets, modeAPrompt } from '../lib/coach';
 import { nav } from '../lib/router';
 import { Workout } from './Workout';
-import { weekStart } from '../lib/dates';
+import { weekStart, dow, DOW_LONG } from '../lib/dates';
 
 export function LoggerScreen({ id }: { id: number }) {
   const stored = useLiveQuery(() => db.sessions.get(id), [id]);
@@ -107,7 +107,7 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
           <div className="card">
             <div className="small muted mb">Save as a reusable template</div>
             <div className="row"><input className="input" placeholder={s.name} value={tplName} onChange={(e) => setTplName(e.target.value)} />
-              <button className="btn" onClick={async () => { await db.templates.add({ name: tplName || s.name, kind: s.kind === 'school' ? 'school' : 'custom', category: s.category, exercises: s.exercises.map((e) => ({ name: e.name, exId: e.exId, sets: e.sets.length, reps: e.pctNote ?? '7-10', group: e.group })) }); toast('Template saved'); }}>Save</button></div>
+              <button className="btn" onClick={async () => { const tid = await db.templates.add({ name: tplName || s.name, kind: s.kind === 'school' ? 'school' : 'custom', category: s.category, exercises: s.exercises.map((e) => ({ name: e.name, exId: e.exId, sets: e.sets.length, reps: e.pctNote ?? '7-10', group: e.group })) }); if (s.kind === 'school') await setSchoolDay(dow(s.date), tid as number); toast(s.kind === 'school' ? `Saved: will be prebuilt every ${DOW_LONG[dow(s.date)]}` : 'Template saved'); }}>Save</button></div>
           </div>
           <button className="btn primary block" onClick={() => nav('/lift')}>Done</button>
         </>

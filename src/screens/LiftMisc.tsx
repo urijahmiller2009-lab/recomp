@@ -7,7 +7,7 @@ import { NumInput, Seg, Sheet, Stepper, SubHeader, Empty, Bar, LineChart } from 
 import { useToday, useCtx, usePlans, toast, act } from '../lib/hooks';
 import { fmtLong, fmtShort, weekDates, dow, addDays, today as todayISO } from '../lib/dates';
 import { SPLIT_BASE, findExercise } from '../data/exercises';
-import { emptyExercise, prefillWeights, ensureCustomExercise, exerciseNames, fromTemplate } from '../lib/lift';
+import { emptyExercise, prefillWeights, ensureCustomExercise, exerciseNames, fromTemplate, getSchoolDays, setSchoolDay } from '../lib/lift';
 import { restToday } from '../lib/scheduleActions';
 import { nav } from '../lib/router';
 import { cardioList, CARDIO_CAP, type CardioOption, type Phase } from '../data/cardio';
@@ -236,6 +236,7 @@ export function ExerciseHistoryScreen({ exId }: { exId: string }) {
 
 export function TemplatesScreen() {
   const templates = useLiveQuery(() => db.templates.toArray(), []) ?? [];
+  const schoolDays = useLiveQuery(() => getSchoolDays(), []) ?? {};
   const [edit, setEdit] = useState<Template | null>(null);
   const [names, setNames] = useState<string[]>([]);
   const [newEx, setNewEx] = useState(''); const [newReps, setNewReps] = useState('2 x 8');
@@ -250,6 +251,7 @@ export function TemplatesScreen() {
           <div className="row between"><div><div className="b">{t.name}</div><div className="tiny muted">{t.kind === 'school' ? 'School program' : 'Outside / custom'} | {t.exercises.length} exercises</div></div>
             <div className="row" style={{ gap: 4 }}><button className="icon-btn plain" onClick={() => setEdit(structuredClone(t))}><Icon name="edit" size={18} /></button><button className="icon-btn plain" onClick={() => { if (confirm(`Delete the template "${t.name}"?`)) db.templates.delete(t.id!); }}><Icon name="trash" size={18} /></button></div></div>
           <div className="small muted mt">{t.exercises.map((e) => `${e.name} ${e.reps}`).join(' | ')}</div>
+          {t.kind === 'school' && <SchoolDaysPicker tplId={t.id!} days={schoolDays} />}
         </div>
       ))}
       <Sheet open={!!edit} onClose={() => setEdit(null)} title="Template">
@@ -271,3 +273,16 @@ export function TemplatesScreen() {
 }
 
 export { addDays };
+
+/** "Use on" weekday chips for a school template. A weekday has one template; tapping moves it here. */
+const WEEK = [['Mon', 1], ['Tue', 2], ['Wed', 3], ['Thu', 4], ['Fri', 5], ['Sat', 6], ['Sun', 0]] as const;
+function SchoolDaysPicker({ tplId, days }: { tplId: number; days: Record<string, number> }) {
+  return (
+    <div className="mt">
+      <div className="tiny muted">Use on:</div>
+      <div className="row wrap" style={{ gap: 6, marginTop: 4 }}>
+        {WEEK.map(([label, n]) => <button key={n} className={`chip ${days[n] === tplId ? 'on' : ''}`} data-testid={`school-day-${n}-${tplId}`} onClick={() => setSchoolDay(n, days[n] === tplId ? null : tplId)}>{label}</button>)}
+      </div>
+    </div>
+  );
+}

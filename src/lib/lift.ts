@@ -4,7 +4,7 @@ import { EX_BY_ID, findExercise, splitPlan, SPLIT_BASE, blockOf } from '../data/
 import { parsePct, pctWeight, nextTarget, defaultStep, comebackActive, comebackWeight, detectPR, bestE1rm, e1rm, suggestLighterWeek, type NextTarget } from './progression';
 import { exerciseHistory } from './analysis';
 import { type Ctx, weekIndex } from './schedule';
-import { today as todayISO } from './dates';
+import { today as todayISO, dow } from './dates';
 
 export async function customExercises(): Promise<ExerciseDef[]> { return db.customExercises.toArray(); }
 export async function getSubs(): Promise<Record<string, string>> { return getKV('subs', {}); }
@@ -153,9 +153,23 @@ export async function fromTemplate(t: Template, lighter = false, date?: ISODate)
   return out;
 }
 
-export async function defaultSchoolTemplate(): Promise<Template | undefined> {
-  const id = await getKV<number | null>('defaultSchoolTpl', null);
+/** Which school template to use on which weekday (0 = Sunday ... 6 = Saturday). */
+export type SchoolDays = Record<string, number>;
+export const getSchoolDays = () => getKV<SchoolDays>('schoolTplByDow', {});
+export async function setSchoolDay(dowN: number, templateId: number | null) {
+  const m = await getSchoolDays();
+  if (templateId == null) delete m[dowN]; else m[dowN] = templateId;
+  await setKV('schoolTplByDow', m);
+}
+/** The school template for a date: the one assigned to that weekday, else the default / newest school template. */
+export async function defaultSchoolTemplate(date?: ISODate): Promise<Template | undefined> {
   const all = await db.templates.where('kind').equals('school').toArray();
+  if (date) {
+    const id = (await getSchoolDays())[dow(date)];
+    const t = id != null ? all.find((x) => x.id === id) : undefined;
+    if (t) return t;
+  }
+  const id = await getKV<number | null>('defaultSchoolTpl', null);
   return all.find((t) => t.id === id) ?? all[all.length - 1];
 }
 
@@ -163,7 +177,7 @@ export async function defaultSchoolTemplate(): Promise<Template | undefined> {
 export async function buildDraft(ctx: Ctx, date: ISODate, slot: string, splitDay?: 1 | 2 | 3 | 4): Promise<Session | null> {
   if ((slot === 'upper' || slot === 'lower') && splitDay) return buildSplitSession(ctx, date, splitDay, undefined, false);
   if (slot === 'school') {
-    const t = await defaultSchoolTemplate();
+    const t = await defaultSchoolTemplate(date);
     return { date, kind: 'school', name: t?.name ?? 'School lift', status: 'in-progress', relation: 'planned', exercises: t ? await fromTemplate(t, false, date) : [], startedAt: Date.now() };
   }
   return null;

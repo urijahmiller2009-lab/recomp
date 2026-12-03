@@ -204,6 +204,7 @@ export class SyncCore {
       if (k.key === 'supps') { supps = k.value; continue; }
       if (k.key === 'usualBreakfast') kvOut[k.key] = (k.value ?? []).map((x: any) => ({ label: x.label, food: x.foodId != null ? c.foodUid.get(x.foodId) ?? null : null }));
       else if (k.key === 'defaultSchoolTpl') kvOut[k.key] = tpls.find((t) => t.id === k.value)?.uid ?? null;
+      else if (k.key === 'schoolTplByDow') kvOut[k.key] = Object.fromEntries(Object.entries(k.value ?? {}).map(([d, id]) => [d, tpls.find((t) => t.id === id)?.uid ?? null]).filter(([, u]) => u));
       else kvOut[k.key] = k.value;
     }
     const mAt = Math.max(s.mAt ?? 0, ...kv.map((k) => k.mAt ?? 0), ...gc.map((g) => g.mAt ?? 0)) || Date.now();
@@ -369,6 +370,7 @@ export class SyncCore {
           let value: any = v;
           if (key === 'usualBreakfast') value = (v as any[]).map((x) => ({ label: x.label, ...(x.food && c.foodLocal.has(x.food) ? { foodId: c.foodLocal.get(x.food) } : {}) }));
           if (key === 'defaultSchoolTpl') value = tpls.find((t) => t.uid === v)?.id ?? null;
+          if (key === 'schoolTplByDow') value = Object.fromEntries(Object.entries((v ?? {}) as Record<string, string>).map(([d, u]) => [d, tpls.find((t) => t.uid === u)?.id]).filter(([, id]) => id != null));
           await this.t('kv').put({ key, value, mAt: remoteTime(r), dirty: 0 });
         }
         for (const [key, checked] of Object.entries(p.groceryChecks ?? {})) await this.t('groceryChecks').put({ key, checked, mAt: remoteTime(r), dirty: 0 });
