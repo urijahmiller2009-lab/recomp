@@ -25,13 +25,14 @@ await page.route(/openfoodfacts\.org\/api/, (r) => r.fulfill({ status: 200, cont
 
 await page.goto(BASE); await page.waitForSelector('.tabbar');
 const tabs = await page.locator('.tab').allInnerTexts();
-check('3 tabs: Food, Lift, Progress', tabs.map((t) => t.trim()).join(',') === 'Food,Lift,Progress', tabs.join(','));
-check('diary: one summary bar (goal - food = remaining)', /Goal[\s\S]*Food[\s\S]*Remaining/.test(await text('[data-testid=summary]')));
+check('3 tabs: Log, Lift, Progress', tabs.map((t) => t.trim()).join(',') === 'Log,Lift,Progress', tabs.join(','));
+check('log: remaining bar (cal, protein, carbs, fat)', /Remaining today[\s\S]*cal[\s\S]*protein[\s\S]*carbs[\s\S]*fat/.test(await text('[data-testid=remaining]')));
+await go('/log/add?meal=lunch');
 check('no streaks, checkmarks, coach or receipts', !/streak|Scan receipt|Coach|of 5/i.test(await page.locator('body').innerText()));
 await shot('1-diary');
 
 // search: generic + restaurant
-await page.click('[data-testid=add-lunch]'); await page.waitForSelector('.search input');
+await page.waitForSelector('.search input');
 await page.waitForFunction(async () => true);
 await page.fill('.search input', 'chipotle chicken'); await page.waitForTimeout(900);
 const rows = await page.locator('.row-item').allInnerTexts();
@@ -45,7 +46,7 @@ await page.waitForFunction(() => document.body.innerText.includes('Remaining'));
 
 // USDA generic (offline database finishes loading in the background)
 await page.waitForTimeout(4000);
-await go('/food/add?meal=dinner');
+await go('/log/add?meal=dinner');
 await page.fill('.search input', 'chicken breast'); await page.waitForTimeout(900);
 check('generic foods (USDA, offline)', (await page.locator('.row-item:has-text("Generic")').count()) > 0);
 
@@ -60,15 +61,18 @@ check('menu grouped by category, estimates marked', /ROTISSERIE CHICKEN/i.test(v
 await shot('2-restaurant');
 
 // quick add + undo remove
-await go('/food/add?meal=snack');
+await go('/log/add?meal=snack');
 await page.fill('.search input', 'zzz'); await page.waitForTimeout(400);
 await page.click('.row-item:has-text("Quick add calories")');
 await page.fill('.sheet label:has-text("Protein g") input', '30'); await page.fill('.sheet label:has-text("Carbs g") input', '20');
 await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+const openSlot = async (m) => { const h = page.locator(`[data-testid=slot-${m}]`); if ((await h.getAttribute('aria-expanded')) !== 'true') await h.click(); await page.waitForTimeout(200); };
+await openSlot('snack');
 check('quick add (Enter saves)', /Quick add/.test(await text('#meal-snack')));
 await page.locator('#meal-snack .row-item').first().click(); await page.click('.sheet button:has-text("Remove")'); await page.waitForTimeout(300);
 check('remove -> undo toast', /Removed/.test(await text('.toast')));
 await page.click('.toast .undo'); await page.waitForTimeout(500);
+await openSlot('snack');
 check('undo brings it back', /Quick add/.test(await text('#meal-snack')));
 
 // water
@@ -76,21 +80,23 @@ await page.click('[data-testid=water-16]'); await page.waitForTimeout(300);
 check('water +16', /16 \/ \d+ oz/.test(await text('#water')));
 
 // barcode (typed number, mocked Open Food Facts) -> straight to Add
-await go('/food/scan?meal=breakfast');
+await go('/log/scan?meal=breakfast');
 await page.fill('input[placeholder^="Or type the barcode"]', '0818290012345'); await page.click('button:has-text("Look up")');
 await page.waitForSelector('.sheet:has-text("Chobani")', { timeout: 8000 });
 await page.click('.sheet button:has-text("Add to Breakfast")'); await page.waitForTimeout(600);
+await openSlot('breakfast');
 check('barcode -> one tap to log', /Chobani/.test(await text('#meal-breakfast')));
 
 // photo estimate (mocked Claude)
 await page.evaluate(async () => { const idb = await new Promise((res) => { const r = indexedDB.open('recomp'); r.onsuccess = () => res(r.result); }); const tx = idb.transaction('settings', 'readwrite'); const st = tx.objectStore('settings'); const g = st.get('main'); g.onsuccess = () => st.put({ ...g.result, apiKey: 'sk-ant-test-not-real' }); await new Promise((r) => (tx.oncomplete = r)); });
-await go('/food/photo?meal=dinner');
+await go('/log/photo?meal=dinner');
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEklEQVR4nGP4z8CAFWEXHbQSACj/D/H4TdkkAAAAAElFTkSuQmCC', 'base64');
 await page.setInputFiles('[data-testid=photo-library]', { name: 'plate.png', mimeType: 'image/png', buffer: png });
 await page.click('button:has-text("Estimate macros")');
 await page.waitForSelector('[data-testid=photo-item]', { timeout: 8000 });
 check('photo -> foods with macros', (await page.locator('[data-testid=photo-item]').count()) === 2 && /485/.test(await text('[data-testid=photo-totals]')));
 await page.click('button:has-text("Log 485 cal")'); await page.waitForTimeout(600);
+await openSlot('dinner');
 check('photo items logged to dinner', /Grilled chicken breast/.test(await text('#meal-dinner')));
 await shot('3-diary-after');
 
@@ -128,7 +134,7 @@ const st = await page.locator('.toptabs').innerText();
 check('Settings trimmed (no Coach / Meds tabs)', !/Coach|Meds/.test(st) && /AI photos/.test(st), st.replace(/\n/g, ' '));
 
 // laptop width
-await page.setViewportSize({ width: 1280, height: 900 }); await go('/food');
+await page.setViewportSize({ width: 1280, height: 900 }); await go('/log');
 const w = await page.locator('main.app').evaluate((el) => el.getBoundingClientRect().width);
 check('laptop: centered column', w <= 560, `${w}px`);
 
