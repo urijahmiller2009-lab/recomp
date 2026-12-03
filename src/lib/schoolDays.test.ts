@@ -22,8 +22,15 @@ describe('school lift per weekday', () => {
     expect((await defaultSchoolTemplate('2026-12-02'))?.name).toBe('Wednesday lift'); // Wednesday
     expect((await defaultSchoolTemplate('2026-12-03'))?.name).toBe('Thursday lift');  // Thursday
   });
-  it('falls back to the newest school template on a day with nothing assigned', async () => {
-    expect((await defaultSchoolTemplate('2026-12-04'))?.name).toBe('Thursday lift');
+  it('a weekday with nothing assigned stays empty once others are set (no other day\'s lift)', async () => {
+    expect(await defaultSchoolTemplate('2026-12-04')).toBeUndefined();
+    const w = await buildDraft({ settings: { ...DEFAULT_SETTINGS, schedule: DEFAULT_SCHEDULE }, events: [], overrides: [], sessions: [], resolutions: [], today: '2026-12-01' } as Ctx, '2026-12-04', 'school');
+    expect(w?.exercises).toEqual([]);
+  });
+  it('before any weekday is assigned, the newest school template is used (old behaviour)', async () => {
+    await db.kv.delete('schoolTplByDow');
+    expect((await defaultSchoolTemplate('2026-12-07'))?.name).toBe('Thursday lift');
+    await setSchoolDay(1, mon); await setSchoolDay(3, wed); await setSchoolDay(4, thu);
   });
   it('assigning moves a weekday and can be cleared', async () => {
     await setSchoolDay(4, wed);

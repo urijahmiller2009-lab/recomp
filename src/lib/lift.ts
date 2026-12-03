@@ -161,13 +161,13 @@ export async function setSchoolDay(dowN: number, templateId: number | null) {
   if (templateId == null) delete m[dowN]; else m[dowN] = templateId;
   await setKV('schoolTplByDow', m);
 }
-/** The school template for a date: the one assigned to that weekday, else the default / newest school template. */
+/** The school template for a date: the one assigned to that weekday; if no weekday is assigned yet, the default / newest school template. */
 export async function defaultSchoolTemplate(date?: ISODate): Promise<Template | undefined> {
   const all = await db.templates.where('kind').equals('school').toArray();
   if (date) {
-    const id = (await getSchoolDays())[dow(date)];
-    const t = id != null ? all.find((x) => x.id === id) : undefined;
-    if (t) return t;
+    const days = await getSchoolDays();
+    // Once any weekday has its own lift, a weekday without one stays empty (never shows another day's lift).
+    if (Object.keys(days).length) { const id = days[dow(date)]; return id != null ? all.find((x) => x.id === id) : undefined; }
   }
   const id = await getKV<number | null>('defaultSchoolTpl', null);
   return all.find((t) => t.id === id) ?? all[all.length - 1];
