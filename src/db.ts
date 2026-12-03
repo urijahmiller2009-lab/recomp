@@ -8,6 +8,7 @@ import type {
   Photo, WeeklyCheckin, MacroChange, WaterLog, CoachMsg, CustomExercise,
   Recipe, WaterEntry, SuppLog, DayCheck, GroceryItem, RecipePlan, UsdaFood, ReceiptPhoto,
 } from './types';
+import type { SavedDish } from './lib/dishes';
 import { DEFAULT_SCHEDULE, PRELOADED_EVENTS } from './data/schedule';
 import { SEED_FOODS, DEFAULT_DISLIKES, DEFAULT_LIKES } from './data/foods';
 
@@ -47,6 +48,7 @@ export class RecompDB extends Dexie {
   recipePlans!: Table<RecipePlan, string>;
   usda!: Table<UsdaFood, number>;
   receipts!: Table<ReceiptPhoto, number>;
+  savedDishes!: Table<SavedDish, string>;
   tombstones!: Table<{ id?: number; table: string; row: any; at: number }, number>;
   backups!: Table<{ id?: number; at: number; reason: string; json: string }, number>;
 
@@ -95,6 +97,8 @@ export class RecompDB extends Dexie {
         await tx.table(name).toCollection().modify((r: any) => { if (stored && !r.uid) r.uid = uuid(); if (!r.mAt) r.mAt = now; r.dirty = 1; });
       }
     });
+    // v5: dishes remembered by the Log tab (name, unit, macros per unit, times used), keyed by normalized name.
+    this.version(5).stores({ savedDishes: 'key, timesUsed' });
   }
 }
 

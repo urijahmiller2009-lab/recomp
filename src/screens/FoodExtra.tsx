@@ -66,7 +66,7 @@ export function FoodEditor({ id, barcode }: { id?: number; barcode?: string }) {
         <label className="field">Ingredients (from the label)<textarea className="input" value={f.ingredients ?? ''} onChange={(e) => setF({ ...f, ingredients: e.target.value })} /></label>
         <label className="field">Allergens<input className="input" value={f.allergens ?? ''} onChange={(e) => setF({ ...f, allergens: e.target.value })} /></label>
         <label className="field">Ingredient tags (comma separated)<input className="input" value={f.tags.join(', ')} onChange={(e) => setF({ ...f, tags: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} /></label>
-        <button className="btn primary" disabled={!f.name} onClick={async () => { const nid = await db.foods.put(f); toast('Saved'); if (!id) nav(`/food/add?meal=snack`, true); else history.back(); void nid; }}>Save food</button>
+        <button className="btn primary" disabled={!f.name} onClick={async () => { const nid = await db.foods.put(f); toast('Saved'); if (!id) nav(`/log/add?meal=snack`, true); else history.back(); void nid; }}>Save food</button>
         {id && <button className="btn ghost danger" onClick={async () => { history.back(); await act('Food deleted', () => db.foods.delete(id)); }}>Delete food</button>}
       </div>
     </div>
@@ -80,10 +80,10 @@ export function MyFoods() {
   const xs = foods.filter((f) => (store === 'all' || (store === 'mine' ? f.custom || f.barcode : f.store === store)) && f.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
   return (
     <div>
-      <SubHeader title="My foods" right={<button className="btn sm" onClick={() => nav('/food/food/new')}><Icon name="plus" size={16} />New</button>} />
+      <SubHeader title="My foods" right={<button className="btn sm" onClick={() => nav('/log/food/new')}><Icon name="plus" size={16} />New</button>} />
       <Seg value={store} onChange={setStore} options={[{ v: 'all', label: 'All' }, { v: 'Publix', label: 'Publix' }, { v: 'Costco', label: 'Costco' }, { v: 'mine', label: 'Mine' }]} />
       <input className="input mt" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
-      <div className="card list mt">{xs.map((f) => <button key={f.id} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => nav(`/food/food/${f.id}`)}><div className="grow"><div>{f.name}</div><div className="tiny muted">{f.serving.label} | {f.store}</div></div><span className="tiny muted">{Math.round(f.macros.kcal)} kcal | {f.macros.p} P</span></button>)}</div>
+      <div className="card list mt">{xs.map((f) => <button key={f.id} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => nav(`/log/food/${f.id}`)}><div className="grow"><div>{f.name}</div><div className="tiny muted">{f.serving.label} | {f.store}</div></div><span className="tiny muted">{Math.round(f.macros.kcal)} kcal | {f.macros.p} P</span></button>)}</div>
     </div>
   );
 }
@@ -117,12 +117,12 @@ export function ScanScreen({ meal, date }: { meal: Meal; date?: string }) {
     setBusy(true);
     const local = await db.foods.where('barcode').equals(c).first();
     if (local) { setFound(local); setBusy(false); return; }
-    if (!navigator.onLine) { setStatus('Offline and not in your foods yet.'); nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); return; }
+    if (!navigator.onLine) { setStatus('Offline and not in your foods yet.'); nav(`/log/food/new?barcode=${encodeURIComponent(c)}`, true); return; }
     setStatus('Looking it up...');
     try {
       const f = await lookupBarcode(c);
-      if (f) setFound(f); else { toast('Not in the database yet. Enter it from the label.'); nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); }
-    } catch { nav(`/food/food/new?barcode=${encodeURIComponent(c)}`, true); }
+      if (f) setFound(f); else { toast('Not in the database yet. Enter it from the label.'); nav(`/log/food/new?barcode=${encodeURIComponent(c)}`, true); }
+    } catch { nav(`/log/food/new?barcode=${encodeURIComponent(c)}`, true); }
     setBusy(false);
   };
   return (
@@ -131,7 +131,7 @@ export function ScanScreen({ meal, date }: { meal: Meal; date?: string }) {
       <div className="scanner"><video ref={video} playsInline muted /><div className="scan-box" aria-hidden />{busy && <div className="scan-busy"><div className="spinner" /></div>}</div>
       <div className="small muted mt center">{status}{!online && ' (offline)'}</div>
       <div className="row mt"><input className="input" inputMode="numeric" placeholder="Or type the barcode number" value={manual} onChange={(e) => setManual(e.target.value.replace(/\D/g, ''))} /><button className="btn" disabled={manual.length < 6} onClick={() => handle(manual)}>Look up</button></div>
-      <FoodDetailSheet food={found} meal={meal} date={d} onClose={() => { setFound(null); history.back(); }} onLogged={() => { setFound(null); nav(d === today ? '/food' : `/food?date=${d}`, true); }} />
+      <FoodDetailSheet food={found} meal={meal} date={d} onClose={() => { setFound(null); history.back(); }} onLogged={() => { setFound(null); nav(d === today ? '/log' : `/log?date=${d}`, true); }} />
     </div>
   );
 }

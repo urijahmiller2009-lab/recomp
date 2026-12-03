@@ -13,6 +13,7 @@ import { useToday, useCtx, usePlans, useEngine, targetsFor, useOnline, act, useH
 import { addDays } from '../lib/dates';
 import { sumMacros, scaleMacros, kcalFrom } from '../lib/macros';
 import { logFood, quickAdd, fmtServ, amountLabel } from '../lib/food';
+import { unitOf, fmtAmount } from '../lib/parse';
 import { searchUsda, usdaToFood, searchOFF, searchUsdaBranded, loadUsda, usdaReady } from '../lib/fooddb';
 import { loadRestaurants, searchMenus, menuToFood, categories, type Restaurant } from '../lib/restaurants';
 import { mealForTime, lastServings, rankByTimeOfDay, waterOrder } from '../lib/defaults';
@@ -20,7 +21,8 @@ import { FoodEditor, MyFoods, ScanScreen } from './FoodExtra';
 import { FoodDetailSheet } from './FoodDetail';
 import { FoodPhotoScreen } from './FoodPhoto';
 
-export function FoodRouter({ route }: { route: Route }) {
+/** Sub-screens of the Log tab: search (restaurants, My Foods, meals), barcode, photo, food editor. */
+export function FoodScreens({ route }: { route: Route }) {
   const p = route.parts, q = route.q;
   switch (p[1]) {
     case 'add': return <AddFood key={q.toString()} meal={(q.get('meal') as Meal) ?? mealForTime()} date={q.get('date') ?? undefined} />;
@@ -28,79 +30,13 @@ export function FoodRouter({ route }: { route: Route }) {
     case 'scan': return <ScanScreen meal={(q.get('meal') as Meal) ?? mealForTime()} date={q.get('date') ?? undefined} />;
     case 'photo': return <FoodPhotoScreen meal={(q.get('meal') as Meal) ?? undefined} date={q.get('date') ?? undefined} />;
     case 'myfoods': return <MyFoods />;
-    default: return <Diary date={q.get('date') ?? undefined} />;
+    default: return null;
   }
 }
 
-// ---------------- Diary ----------------
-function Diary({ date }: { date?: string }) {
-  const today = useToday();
-  const d = date ?? today;
-  const ctx = useCtx(today);
-  const plans = usePlans(ctx, [d]);
-  const engine = useEngine(today);
-  const entries = useLiveQuery(() => db.diary.where('date').equals(d).toArray(), [d]) ?? [];
-  const yesterday = useLiveQuery(() => db.diary.where('date').equals(addDays(d, -1)).toArray(), [d]) ?? [];
-  const water = useLiveQuery(() => db.waterLog.where('date').equals(d).toArray(), [d]) ?? [];
-  const [edit, setEdit] = useState<DiaryEntry | null>(null);
-  const setDate = (x: string) => nav(x === today ? '/food' : `/food?date=${x}`, true);
-  const swipe = useSwipe(() => setDate(addDays(d, 1)), () => setDate(addDays(d, -1)));
-  useEffect(() => { usdaReady().then((ok) => { if (!ok) ((window as any).requestIdleCallback ?? setTimeout)(() => loadUsda(() => {})); }); }, []);
-  if (!ctx || !plans) return <TopBar title="Food" />;
-  const plan = plans[d];
-  const t = targetsFor(ctx.settings, plan, engine);
-  const eaten = sumMacros(entries);
-  const waterGoal = plan.practice ? ctx.settings.waterGoalPractice : ctx.settings.waterGoal;
-  return (
-    <div {...swipe}>
-      <TopBar title="Food" />
-      <DateNav date={d} today={today} onChange={setDate} />
-      <SummaryBar t={t} e={eaten} />
-      {MEALS.map((m) => {
-        const xs = entries.filter((e) => e.meal === m);
-        const yest = yesterday.filter((e) => e.meal === m);
-        return (
-          <section key={m} id={`meal-${m}`} className="group">
-            <div className="group-h"><span>{MEAL_LABEL[m]}</span><span className="num">{xs.length ? Math.round(sumMacros(xs).kcal) : ''}</span></div>
-            <div className="group-body">
-              {xs.map((e) => (
-                <button key={e.id} className="row-item" onClick={() => setEdit(e)}>
-                  <div className="grow" style={{ minWidth: 0 }}><div className="ellip">{e.name}</div><div className="sub ellip">{e.amountLabel ?? `${fmtServ(e.servings)} serving${e.servings === 1 ? '' : 's'}`}</div></div>
-                  <div className="num right">{Math.round(e.macros.kcal)}<div className="sub" style={{ color: 'var(--protein)' }}>{Math.round(e.macros.p)}g P</div></div>
-                </button>
-              ))}
-              <div className="row-actions">
-                <button className="text-btn" onClick={() => nav(`/food/add?meal=${m}&date=${d}`)} data-testid={`add-${m}`}>ADD FOOD</button>
-                {!xs.length && yest.length > 0 && <button className="text-btn muted-btn" data-testid={`same-${m}`} onClick={() => act(`Copied yesterday's ${MEAL_LABEL[m].toLowerCase()}`, () => db.diary.bulkAdd(yest.map(({ id, uid, dirty, mAt, ...e }: any) => ({ ...e, date: d, ts: Date.now() }))))}>Same as yesterday</button>}
-              </div>
-            </div>
-          </section>
-        );
-      })}
-      <WaterRow date={d} entries={water} goal={waterGoal} />
-      <EntrySheet entry={edit} onClose={() => setEdit(null)} />
-    </div>
-  );
-}
+// The day view lives in the Log tab (screens/Log.tsx). These are the screens it opens.
 
-function SummaryBar({ t, e }: { t: { kcal: number; p: number; c: number; f: number }; e: { kcal: number; p: number; c: number; f: number } }) {
-  const left = Math.round(t.kcal - e.kcal);
-  const macro = (label: string, v: number, g: number, color: string) => (
-    <div className="mac"><div className="mac-bar"><i style={{ width: `${Math.min(100, (v / Math.max(1, g)) * 100)}%`, background: color }} /></div><div className="sub"><b style={{ color }}>{label}</b> {Math.round(g - v) >= 0 ? `${Math.round(g - v)}g left` : `${Math.round(v - g)}g over`}</div></div>
-  );
-  return (
-    <div className="summary" data-testid="summary">
-      <div className="eq num">
-        <div><b>{Math.round(t.kcal)}</b><span>Goal</span></div><i>-</i>
-        <div><b>{Math.round(e.kcal)}</b><span>Food</span></div><i>=</i>
-        <div className={left < 0 ? 'over' : 'left'}><b>{left}</b><span>{left < 0 ? 'Over' : 'Remaining'}</span></div>
-      </div>
-      <div className="macs">{macro('Protein', e.p, t.p, 'var(--protein)')}{macro('Carbs', e.c, t.c, 'var(--carbs)')}{macro('Fat', e.f, t.f, 'var(--fat)')}</div>
-    </div>
-  );
-}
-
-function WaterRow({ date, entries, goal }: { date: string; entries: { id?: number; oz: number }[]; goal: number }) {
+export function WaterRow({ date, entries, goal }: { date: string; entries: { id?: number; oz: number }[]; goal: number }) {
   const counts = useLiveQuery(() => getKV<Record<string, number>>('waterBtn', {}), []) ?? {};
   const oz = entries.reduce((a, w) => a + w.oz, 0);
   const add = async (n: number) => { await act(`Added ${n} oz water`, () => db.waterLog.add({ date, oz: n, ts: Date.now() })); await setKV('waterBtn', { ...counts, [n]: (counts[n] ?? 0) + 1 }); };
@@ -115,7 +51,7 @@ function WaterRow({ date, entries, goal }: { date: string; entries: { id?: numbe
   );
 }
 
-function EntrySheet({ entry, onClose }: { entry: DiaryEntry | null; onClose: () => void }) {
+export function EntrySheet({ entry, onClose }: { entry: DiaryEntry | null; onClose: () => void }) {
   const [serv, setServ] = useState<number | ''>(1);
   const [meal, setMeal] = useState<Meal>('snack');
   useEffect(() => { if (entry) { setServ(entry.servings); setMeal(entry.meal); } }, [entry]);
@@ -125,17 +61,25 @@ function EntrySheet({ entry, onClose }: { entry: DiaryEntry | null; onClose: () 
   return (
     <Sheet open onClose={onClose} title={entry.name}>
       <div className="col">
-        {!entry.quick && <label className="field">Servings<NumInput value={serv} onChange={setServ} /></label>}
+        {!entry.quick && <label className="field">{entry.foodId ? 'Servings' : `Amount${unitWord(entry.amountLabel) ? ` (${unitWord(entry.amountLabel)})` : ''}`}<NumInput value={serv} onChange={setServ} /></label>}
         <Seg value={meal} onChange={setMeal} options={MEALS.map((m) => ({ v: m, label: MEAL_LABEL[m] }))} />
         <div className="small muted num">{Math.round(per.kcal * n)} cal | {Math.round(per.p * n)} g protein | {Math.round(per.c * n)} C | {Math.round(per.f * n)} F</div>
         <button className="btn primary" onClick={async () => {
-          const label = entry.foodId ? await db.foods.get(entry.foodId).then((f) => (f ? amountLabel(f, n) : entry.amountLabel)) : entry.amountLabel;
+          const label = entry.foodId ? await db.foods.get(entry.foodId).then((f) => (f ? amountLabel(f, n) : entry.amountLabel)) : relabel(entry.amountLabel, n);
           await act(`Updated ${entry.name}`, () => db.diary.update(entry.id!, { servings: n, meal, macros: entry.quick ? entry.macros : scaleMacros(per, n), amountLabel: label })); onClose();
         }}>Save</button>
         <button className="btn ghost danger" onClick={async () => { onClose(); await act(`Removed ${entry.name}`, () => db.diary.delete(entry.id!)); }}><Icon name="trash" size={18} />Remove</button>
       </div>
     </Sheet>
   );
+}
+
+/** "1.5 cups (est.)" -> unit word; editing the amount confirms it, so "(est.)" goes away. */
+function unitWord(label?: string) { const m = label?.match(/^[\d.]+\s+([a-z ]+?)(\s*\(est\.\))?$/i); return m?.[1]; }
+function relabel(label: string | undefined, n: number) {
+  const w = unitWord(label); if (!w) return label;
+  const u = unitOf(w.split(' ')[0]);
+  return u ? fmtAmount(n, u) : `${fmtServ(n)} ${w}`;
 }
 
 // ---------------- Add Food ----------------
@@ -149,7 +93,7 @@ const Row = memo(function Row({ name, sub, kcal, p, onClick }: { name: string; s
   );
 });
 
-function AddFood({ meal: meal0, date }: { meal: Meal; date?: string }) {
+export function AddFood({ meal: meal0, date }: { meal: Meal; date?: string }) {
   const today = useToday();
   const d = date ?? today;
   const online = useOnline();
@@ -190,15 +134,15 @@ function AddFood({ meal: meal0, date }: { meal: Meal; date?: string }) {
   const myFoods = foods.filter((f) => f.custom && !f.key?.startsWith('rest:') && f.source !== 'usda');
   const open = (food: Food, u?: UsdaFood) => setSel({ food, usda: u });
   const sub = (f: Food) => [f.brand, f.serving.label ?? `${f.serving.qty} ${f.serving.unit}`].filter(Boolean).join(', ');
-  const toDiary = () => nav(d === today ? '/food' : `/food?date=${d}`, true);
+  const toDiary = () => nav(d === today ? '/log' : `/log?date=${d}`, true);
 
   return (
     <div>
       <SubHeader title={<select className="title-select" value={meal} onChange={(e) => setMeal(e.target.value as Meal)} aria-label="Meal">{MEALS.map((m) => <option key={m} value={m}>{MEAL_LABEL[m]}</option>)}</select>} />
       <div className="search-row">
         <div className="search"><Icon name="search" size={18} /><input placeholder="Search foods and restaurants" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={!('ontouchstart' in window)} aria-label="Search" /></div>
-        {hasCam && <button className="icon-btn" onClick={() => nav(`/food/scan?meal=${meal}&date=${d}`)} aria-label="Scan barcode"><Icon name="scan" /></button>}
-        <button className="icon-btn" onClick={() => nav(`/food/photo?meal=${meal}&date=${d}`)} aria-label="Photo of food"><Icon name="camera" /></button>
+        {hasCam && <button className="icon-btn" onClick={() => nav(`/log/scan?meal=${meal}&date=${d}`)} aria-label="Scan barcode"><Icon name="scan" /></button>}
+        <button className="icon-btn" onClick={() => nav(`/log/photo?meal=${meal}&date=${d}`)} aria-label="Photo of food"><Icon name="camera" /></button>
       </div>
       <div className="mb"><Seg value={tab} onChange={(v) => { setTab(v); setRest(null); }} options={[{ v: 'all', label: 'All' }, { v: 'mine', label: 'My Foods' }, { v: 'restaurants', label: 'Restaurants' }, { v: 'meals', label: 'Meals' }]} /></div>
 
@@ -220,7 +164,7 @@ function AddFood({ meal: meal0, date }: { meal: Meal; date?: string }) {
         <div className="group-body">
           {myFoods.filter((f) => !dq || match(f)).map((f) => <Row key={f.id} name={f.name} sub={sub(f)} kcal={f.macros.kcal} p={f.macros.p} onClick={() => open(f)} />)}
           {!myFoods.length && <Empty>Foods you scan or create show up here.</Empty>}
-          <button className="row-item" onClick={() => nav('/food/food/new')}><Icon name="plus" size={18} /><div className="grow">Create a food</div></button>
+          <button className="row-item" onClick={() => nav('/log/food/new')}><Icon name="plus" size={18} /><div className="grow">Create a food</div></button>
         </div>
       )}
 

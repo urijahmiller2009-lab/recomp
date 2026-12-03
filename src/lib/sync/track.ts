@@ -7,7 +7,7 @@ import { uuid } from './ids';
 /** Tables whose rows carry their own random uid. */
 export const STORED = ['foods', 'diary', 'sessions', 'ratings', 'savedMeals', 'groceryItems', 'waterLog', 'events', 'resolutions', 'prs', 'templates', 'macroChanges', 'photos', 'coach'] as const;
 /** Tables whose id comes from a natural key (date, slug, name...). */
-export const NATURAL = ['settings', 'kv', 'dayChecks', 'checkins', 'weighIns', 'measurements', 'overrides', 'targets', 'maxes', 'maxHistory', 'suppLog', 'recipePlans', 'recipes', 'customExercises', 'pantry', 'groceryChecks'] as const;
+export const NATURAL = ['settings', 'kv', 'dayChecks', 'checkins', 'weighIns', 'measurements', 'overrides', 'targets', 'maxes', 'maxHistory', 'suppLog', 'recipePlans', 'recipes', 'customExercises', 'pantry', 'groceryChecks', 'savedDishes'] as const;
 export const SYNCED: string[] = [...STORED, ...NATURAL];
 /** kv keys that stay on this device. */
 export const DEVICE_KV = new Set(['seedVersion', 'sleepAsked']);

@@ -36,7 +36,7 @@ export function SettingsScreen({ route }: { route: Route }) {
   }
   return (
     <div>
-      <div className="topbar"><div className="row"><button className="icon-btn plain" onClick={() => history.length > 1 ? history.back() : nav('/food')} aria-label="Back"><Icon name="left" /></button><h1>Settings</h1></div></div>
+      <div className="topbar"><div className="row"><button className="icon-btn plain" onClick={() => history.length > 1 ? history.back() : nav('/log')} aria-label="Back"><Icon name="left" /></button><h1>Settings</h1></div></div>
       <SubTabs tabs={TABS} active={cur} />
       {body}
       <p className="small muted center mt2">Recomp v{__APP_VERSION__} | works offline; syncs when you're signed in</p>
@@ -234,7 +234,7 @@ function DataSettings({ s }: { s: Settings }) {
       </div>
       <div className="card col">
         <div className="small">Import replaces all data on this phone with the file's contents. Your API key stays.</div>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; if (!confirm('Replace all data on this phone with this backup?')) return; try { await importData(await f.text()); toast('Imported'); nav('/food'); } catch (err: any) { toast(`Import failed: ${err.message}`); } }} />
+        <input ref={file} type="file" accept="application/json,.json" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; if (!confirm('Replace all data on this phone with this backup?')) return; try { await importData(await f.text()); toast('Imported'); nav('/log'); } catch (err: any) { toast(`Import failed: ${err.message}`); } }} />
         <button className="btn" onClick={() => file.current?.click()}><Icon name="upload" size={18} />Import JSON</button>
       </div>
     </div>

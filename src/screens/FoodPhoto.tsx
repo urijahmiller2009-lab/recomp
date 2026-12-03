@@ -53,7 +53,7 @@ export function FoodPhotoScreen({ meal: meal0, date }: { meal?: Meal; date?: str
       date: d, meal, name: it.name, servings: it.qty * it.portion, quick: true, ts: Date.now() + n,
       macros: scaleMacros(itemMacros(it), it.qty * it.portion), amountLabel: `${it.serving ?? 'photo estimate'}${it.portion !== 1 ? ` x ${it.portion}` : ''}`,
     }))));
-    nav(d === today ? '/food' : `/food?date=${d}`, true);
+    nav(d === today ? '/log' : `/log?date=${d}`, true);
   };
 
   return (

@@ -20,7 +20,9 @@ const DEVICE_SETTINGS = ['id', 'apiKey', 'usdaApiKey', 'lastTab', 'lastOpenDate'
 const GOAL_SETTINGS = ['heightIn', 'goalWeightLo', 'goalWeightHi', 'waistTarget', 'ratioTarget'];
 const PULL_ORDER = ['fit_foods', 'fit_exercises', 'fit_food_log', 'fit_meal_ratings', 'fit_saved_meals', 'fit_grocery_items', 'fit_water_log', 'fit_events', 'fit_plan_overrides',
   'fit_prs', 'fit_templates', 'fit_macro_changes', 'fit_coach_messages', 'fit_checkins', 'fit_targets', 'fit_maxes', 'fit_max_history', 'fit_supplement_log', 'fit_meal_plans',
-  'fit_pantry', 'fit_body_metrics', 'fit_recipes', 'fit_recipe_ingredients', 'fit_sessions', 'fit_sets', 'fit_settings', 'fit_goals', 'fit_supplements', 'fit_photos'];
+  'fit_pantry', 'fit_body_metrics', 'fit_recipes', 'fit_recipe_ingredients', 'fit_sessions', 'fit_sets', 'fit_settings', 'fit_goals', 'fit_supplements', 'fit_photos', 'fit_saved_dishes'];
+/** Tables added after the first release: a project that hasn't run their migration yet just skips them. */
+const OPTIONAL = new Set(['fit_saved_dishes']);
 
 const pkOf = (t: Table<any, any>, row: any) => row[t.schema.primKey.keyPath as string];
 const strip = (o: any, keys: string[]) => { const x = { ...o }; for (const k of keys) delete x[k]; for (const k of Object.keys(x)) if (k.startsWith('_')) delete x[k]; return x; };
@@ -79,7 +81,8 @@ export class SyncCore {
     if (!rows.length) return 0;
     const out = [];
     for (const r of rows) out.push({ ...this.base(c, await s.id(r, c), r.mAt), ...(await s.toR(r, c)) });
-    await this.remote.upsert(s.remote, out);
+    try { await this.remote.upsert(s.remote, out); }
+    catch (e) { if (OPTIONAL.has(s.remote)) return 0; throw e; } // stays dirty; uploads once the table exists
     await this.clearDirty(s.local, rows);
     return rows.length;
   }
@@ -102,7 +105,9 @@ export class SyncCore {
     for (const [table, xs] of Object.entries(del)) {
       const byAt: Record<string, string[]> = {};
       for (const x of xs) (byAt[x.at] ??= []).push(x.id);
-      for (const [at, ids] of Object.entries(byAt)) await this.remote.softDelete(table, ids, at);
+      for (const [at, ids] of Object.entries(byAt)) {
+        try { await this.remote.softDelete(table, ids, at); } catch (e) { if (!OPTIONAL.has(table)) throw e; }
+      }
     }
     if (bodyDates.size) await this.pushBodyDates(c, [...bodyDates]);
     await this.t('tombstones').bulkDelete(ts.map((t) => t.id));
@@ -252,7 +257,9 @@ export class SyncCore {
     const got: Record<string, any[]> = {};
     for (const table of PULL_ORDER) {
       if (table === 'fit_photos' && !s?.syncPhotos) continue;
-      const rows = await this.remote.since(table, cur[table] ?? '1970-01-01T00:00:00Z');
+      let rows: any[];
+      try { rows = await this.remote.since(table, cur[table] ?? '1970-01-01T00:00:00Z'); }
+      catch (e) { if (OPTIONAL.has(table)) { got[table] = []; continue; } throw e; }
       got[table] = rows;
       if (rows.length) {
         const max = rows.reduce((a, r) => (r.updated_at > a ? r.updated_at : a), '');
