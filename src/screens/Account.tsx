@@ -23,8 +23,7 @@ export function AccountSettings({ s, put }: { s: Settings; put: (p: Partial<Sett
         {st.progress && <><div className="small">{st.progress.label}</div><Bar value={st.progress.pct} goal={100} color="var(--good)" /></>}
         <button className="btn primary" onClick={() => syncNow()} disabled={st.state === 'syncing'}><Icon name="swap" size={18} />Sync now</button>
       </div>
-      <label className="card row between"><span className="small">Sync progress photos<br /><span className="muted">Off: photos stay only on this device. On: stored in your private photo folder.</span></span>
-        <input type="checkbox" checked={!!s.syncPhotos} onChange={(e) => put({ syncPhotos: e.target.checked })} style={{ width: 24, height: 24, flex: 'none' }} aria-label="Sync progress photos" /></label>
+      <div className="card small">Progress photos<br /><span className="muted">They stay on the device you took them on and are never uploaded.</span></div>
       {backups.length > 0 && (
         <div className="card">
           <div className="b mb">Backups kept on this device</div>

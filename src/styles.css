@@ -402,3 +402,21 @@ button.row-item:active { background: rgba(255,255,255,0.05); }
 .badge-num.sm { width: 28px; height: 28px; border-radius: 9px; font-size: 14px; }
 .wk-sum { padding: 14px 22px; }
 .wk-add { margin: 0 0 20px; }
+
+/* ---------- body ---------- */
+.goal-btn { display: flex; flex-direction: column; align-items: flex-end; min-height: 44px; padding: 0 0 8px 12px; border: 0; background: none; color: var(--text); }
+.goal-btn b { font-size: 19px; }
+.lb-track { position: relative; height: 34px; margin: 10px 14px 8px; }
+.lb-line { height: 6px; border-radius: 6px; background: var(--track); overflow: hidden; }
+.lb-line i { display: block; height: 100%; border-radius: 6px; background: var(--good); transition: width .7s cubic-bezier(.22,1,.36,1); }
+.lb-track span { position: absolute; top: 12px; transform: translateX(-50%); font-size: 13px; color: var(--muted); }
+.trk { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--track); display: inline-flex; align-items: center; justify-content: center; }
+.trk.ok { background: var(--good); border-color: var(--good); color: #0b2414; }
+.trk.off { border-color: var(--warn); }
+.trend-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.trend { grid-column: span 2; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 1px solid transparent; border-radius: 12px; background: var(--card); color: var(--text); text-align: left; min-width: 0; }
+.trend:nth-child(-n+2) { grid-column: span 3; }
+.trend.on { border-color: var(--border); background: var(--card2); }
+.trend b { font-size: 20px; } .trend b small { font-size: 13px; font-weight: 500; color: var(--muted); }
+.spark { width: 100%; height: 40px; }
+@media (prefers-reduced-motion: reduce) { .lb-line i { transition: none; } }

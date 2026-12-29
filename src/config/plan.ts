@@ -21,6 +21,11 @@ export const PLAN = {
     waistSlackIn: 0.1,
     /** Strength is on track if the best estimated max has not dropped by more than this share. */
     strengthSlack: 0.02,
+    /** Strength compares the best of the last strengthDays with the best of the strengthBeforeDays before that. */
+    strengthDays: 14,
+    strengthBeforeDays: 28,
+    /** How far back the trend charts go. */
+    trendDays: 84,
   },
   calories: {
     start: 3100,

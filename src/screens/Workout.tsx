@@ -97,6 +97,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
     setSel(null);
     const go = afterSet(latest.current.exercises, ei);
     if (isDone || go.finished) stopRest(); else if (go.rest) startRest(settings.restTimerSec);
+    if (!begun && !isDone) { setBegun(true); top.current?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } // room for the rest bar
     clearTimeout(moveT.current);
     if (!isDone && go.next !== ei) moveT.current = setTimeout(() => setCur(go.next), 450); // long enough to see the check land
     const prText = pr === 'weight' ? `, weight PR` : pr === 'rep' ? ', rep PR' : pr ? `, est. max PR ${e1rm(v.w, v.r)} lb` : '';
