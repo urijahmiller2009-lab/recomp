@@ -1,5 +1,5 @@
 // "Why this goal?": the math behind today's calories, and the switches that change it. Also the suggestion card.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MODE_LABEL, PLAN, type Mode } from '../config/plan';
 import type { ISODate } from '../types';
 import { NumInput, Seg, Sheet } from './ui';
@@ -9,6 +9,13 @@ import { nav } from '../lib/router';
 
 const MODES = (['lean', 'maintain', 'build'] as Mode[]).map((v) => ({ v, label: MODE_LABEL[v] }));
 const C = PLAN.calories;
+
+/** Moves on the tap itself; the saved value catches up a moment later. */
+function Check({ on, onChange, id }: { on: boolean; onChange: (on: boolean) => void; id: string }) {
+  const [shown, setShown] = useState(on);
+  useEffect(() => setShown(on), [on]);
+  return <input type="checkbox" checked={shown} onChange={(e) => { setShown(e.target.checked); onChange(e.target.checked); }} style={{ width: 24, height: 24, flex: 'none' }} data-testid={id} />;
+}
 
 export function PlanControls({ today }: { today: ISODate }) {
   const data = usePlan(today);
@@ -27,9 +34,9 @@ export function PlanControls({ today }: { today: ISODate }) {
         <div className="small muted">{waiting ? `Today stays at ${plan.kcal.toLocaleString('en-US')}. It starts moving tomorrow morning.` : 'A new mode starts tomorrow morning.'}</div>
       </div>
       <label className="row between" style={{ minHeight: 44 }}><span>In season<br /><span className="sub">Holds Maintain until you turn it off.</span></span>
-        <input type="checkbox" checked={plan.inSeason} onChange={(e) => { const on = e.target.checked; save((p) => setInSeason(p, on, today)); }} style={{ width: 24, height: 24, flex: 'none' }} data-testid="in-season" /></label>
+        <Check id="in-season" on={plan.inSeason} onChange={(on) => save((p) => setInSeason(p, on, today))} /></label>
       <label className="row between" style={{ minHeight: 44 }}><span>Set my own number<br /><span className="sub">Between {C.min.toLocaleString('en-US')} and {C.max.toLocaleString('en-US')}. Works right away.</span></span>
-        <input type="checkbox" checked={plan.manual != null} onChange={(e) => { const on = e.target.checked; setNum(''); save((p) => setManual(p, on ? p.kcal : null)); }} style={{ width: 24, height: 24, flex: 'none' }} data-testid="manual" /></label>
+        <Check id="manual" on={plan.manual != null} onChange={(on) => { setNum(''); save((p) => setManual(p, on ? p.kcal : null)); }} /></label>
       {plan.manual != null && <div className="row"><NumInput value={num === '' ? plan.manual : num} onChange={setNum} inputMode="numeric" aria-label="My calorie goal" /><button className="btn" disabled={num === '' || clampKcal(num) === plan.manual} onClick={() => { const n = num as number; setNum(''); save((p) => setManual(p, n)); }}>Set {num === '' ? '' : clampKcal(num).toLocaleString('en-US')}</button></div>}
     </div>
   );

@@ -51,13 +51,17 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
 
   useEffect(() => { exerciseNames().then(setNames); }, []);
   // A different date/session was passed in.
-  useEffect(() => { if (initial.id && initial.id === idRef.current) return; setS(structuredClone(initial)); idRef.current = initial.id; setResult(null); setCur(firstOpen(initial)); setSel(null); setBegun(false); }, [initial.id, initial.date, initial.name]);
+  useEffect(() => { if (initial.id && (initial.id === idRef.current || idRef.current === -1)) return; /* -1: our own new workout arriving */ setS(structuredClone(initial)); idRef.current = initial.id; setResult(null); setCur(firstOpen(initial)); setSel(null); setBegun(false); }, [initial.id, initial.date, initial.name]);
 
   const persist = (n: Session) => {
     clearTimeout(saveT.current);
     if (!idRef.current) {
       idRef.current = -1; // saving
-      db.sessions.add({ ...n, startedAt: startedAt.current ?? Date.now() }).then((id) => { idRef.current = id; setS((c) => ({ ...c, id })); });
+      db.sessions.add({ ...n, startedAt: startedAt.current ?? Date.now() }).then((id) => {
+        idRef.current = id;
+        if (latest.current !== n) persist({ ...latest.current, id }); // tapped again while it was being created
+        setS((c) => ({ ...c, id }));
+      });
       return;
     }
     if (idRef.current > 0) saveT.current = setTimeout(() => db.sessions.put({ ...n, id: idRef.current }), 250);

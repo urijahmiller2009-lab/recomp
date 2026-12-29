@@ -22,8 +22,10 @@ async function run(name, opts) {
   check(`${name}: a meal logs offline`, /Peanut butter protein/.test(await page.locator('#meal-breakfast').innerText()));
   await page.screenshot({ path: `${SHOTS}/offline-${name}-log.png` });
   await page.click('.tab:has-text("Progress")'); await page.waitForTimeout(500); check(`${name}: Progress opens offline`, (await page.locator('main').innerText()).length > 60);
+  await page.fill('[aria-label="Today\'s weight"]', '187.5'); await page.click('[data-testid=save-weight]'); await page.waitForTimeout(400); check(`${name}: a weigh-in saves offline`, /187\.5/.test(await page.locator('[data-testid=weight-card]').innerText()));
   await page.click('.tab:has-text("Lift")'); const ex = page.locator('.ex-card').first(); await ex.waitFor();
-  await ex.locator('input').nth(0).fill('100'); await ex.locator('input').nth(1).fill('10'); await ex.locator('button.check').first().click();
+  check(`${name}: Start workout button shows offline`, (await page.locator('.start-workout').count()) === 1);
+  await ex.locator('[aria-label=lb]').fill('100'); await ex.locator('[aria-label=reps]').fill('10'); await page.click('.set-done');
   await page.click('button:has-text("Finish workout")'); await page.click('.save-workout');
   check(`${name}: a workout saves offline`, await page.waitForSelector('text=Workout saved', { timeout: 5000 }).then(() => true, () => false));
   check(`${name}: nothing loaded from another site`, outside.size === 0, [...outside].join());

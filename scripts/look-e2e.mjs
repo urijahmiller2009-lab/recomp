@@ -8,10 +8,12 @@ let failures = 0;
 const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' | ' + extra : ''}`); if (!ok) failures++; };
 
 /** What the rolling digits show: the numeral sitting at offset 0 in each window. */
-const shown = (page) => page.locator('[data-testid=remaining] .counter').evaluateAll((els) => els.map((el) => [...el.querySelectorAll('[data-slot]')].map((s) => {
+const read = (page) => page.locator('[data-testid=remaining] .counter').evaluateAll((els) => els.map((el) => [...el.querySelectorAll('[data-slot]')].map((s) => {
   const w = s.getBoundingClientRect(); const n = [...s.querySelectorAll('[data-numeral]')].find((x) => Math.abs(x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2 - w.top - w.height / 2) < 1.5);
   return n ? n.textContent : '?';
 }).join('')));
+/** Reads once the roll has stopped (slow frames stretch it); still rolling after 6 s is a failure. */
+const shown = async (page) => { let v; for (let i = 0; i < 30; i++) { v = await read(page); if (!v.join().includes('?')) break; await page.waitForTimeout(200); } return v; };
 const spoken = (page) => page.locator('[data-testid=remaining] .counter__sr').allInnerTexts().then((x) => x.map((t) => t.replace(/\D/g, '')));
 
 async function run(name, opts) {
@@ -75,21 +77,25 @@ async function run(name, opts) {
   check(`${name}: no page errors`, !errors.length, errors.join(' / '));
   await ctx.close();
 }
-/** Finish a workout: the Save button must be readable, big enough, save on the first tap, and rest when it can. */
+/** A workout: the glowing Start button is optional and goes away; Save is big enough and saves on the first tap. */
 async function finish(name, opts) {
   const ctx = await browser.newContext(opts);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.clock.setFixedTime(new Date('2026-12-29T18:00:00')); // a split day with exercises
   await page.goto(BASE + '#/lift'); const ex = page.locator('.ex-card').first(); await ex.waitFor();
-  await ex.locator('input').nth(0).fill('100'); await ex.locator('input').nth(1).fill('10'); await ex.locator('button.check').first().click();
+  const st = page.locator('.start-workout'); await st.waitFor(); await page.waitForTimeout(700); const sb = await st.boundingBox();
+  check(`${name}: Start workout is full width and at least 44 px`, sb.height >= 44 && sb.width > 250, `${Math.round(sb.width)}x${Math.round(sb.height)}`);
+  await st.screenshot({ path: `${SHOTS}/look-${name}-start.png` }); await st.click(); await page.waitForTimeout(300);
+  check(`${name}: Start workout goes away, effect stops`, (await page.locator('.chromatic-surface').count()) === 0);
+  await ex.locator('[aria-label=lb]').fill('100'); await ex.locator('[aria-label=reps]').fill('10'); await page.click('.set-done');
   await page.click('button:has-text("Finish workout")');
   const b = page.locator('.save-workout'); await b.waitFor(); await page.waitForTimeout(700);
   const box = await b.boundingBox();
   check(`${name}: Save workout is full width and at least 44 px`, box.height >= 44 && box.width > 250, `${Math.round(box.width)}x${Math.round(box.height)}`);
   await b.scrollIntoViewIfNeeded(); await b.screenshot({ path: `${SHOTS}/look-${name}-save.png` }); await page.screenshot({ path: `${SHOTS}/look-${name}-finish.png` });
   await b.click(); await page.waitForSelector('text=Workout saved');
-  check(`${name}: one tap saves the workout, effect is gone after`, (await page.locator('.chromatic-surface').count()) === 0);
+  check(`${name}: one tap saves the workout`, true);
   check(`${name}: no page errors while finishing`, !errors.length, errors.join(' / '));
   await ctx.close();
 }
