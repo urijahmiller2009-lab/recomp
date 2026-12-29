@@ -11,6 +11,7 @@ import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { NumInput, Sheet } from '../components/ui';
 import { TopBar, DateNav, useSwipe } from '../components/nav';
+import { WhoopCard } from '../components/WhoopCard';
 import { useToday, useCtx, usePlans, useEngine, targetsFor, useOnline, act } from '../lib/hooks';
 import { addDays } from '../lib/dates';
 import { sumMacros, kcalFrom } from '../lib/macros';
@@ -61,6 +62,7 @@ function LogScreen({ date }: { date?: string }) {
       <TopBar title="Log" />
       <DateNav date={d} today={today} onChange={setDate} />
       <RemainingBar left={left} />
+      {d === today && <WhoopCard today={today} />}
       {MEALS.map((m) => (
         <Slot key={m} meal={m} date={d} entries={entries.filter((e) => e.meal === m)} open={open === m}
           onToggle={() => setOpen(open === m ? null : m)} onEdit={setEdit} left={left} />

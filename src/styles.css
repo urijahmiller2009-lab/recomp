@@ -296,3 +296,11 @@ button.row-item:active { background: rgba(255,255,255,0.05); }
 .icon-btn.sm { width: 30px; height: 30px; }
 .plain-btn { background: none; border: 0; color: var(--muted); padding: 4px 0; }
 .sheet .draft .grid4 .input { min-height: 38px; }
+
+/* WHOOP card (Log tab) */
+.whoop { display: block; width: 100%; background: var(--card); border: 0; border-radius: 12px; padding: 10px 14px; margin-bottom: 18px; color: var(--text); text-align: left; }
+.whoop .eq { margin-top: 4px; }
+.whoop .eq b { font-size: 19px; white-space: nowrap; }
+.whoop-old { color: var(--warn); }
+.whoop-empty { margin-bottom: 18px; }
+.whoop-empty .right { text-align: right; }

@@ -6,6 +6,7 @@ import { db } from '../../db';
 import { SUPABASE_URL, SUPABASE_KEY } from '../../config/supabase';
 import { SyncCore, type Remote } from './core';
 import { onLocalChange } from './track';
+import { clearWhoopCache } from '../whoop';
 
 export type SyncState = 'signedOut' | 'synced' | 'syncing' | 'offline' | 'error';
 export interface SyncStatus { state: SyncState; email?: string; lastSync?: number; error?: string; progress?: { pct: number; label: string } }
@@ -98,7 +99,8 @@ export async function initSync() {
   const c = supabase();
   const { data } = await c.auth.getSession();
   session = data.session;
-  c.auth.onAuthStateChange((_ev, s) => {
+  c.auth.onAuthStateChange((ev, s) => {
+    if (ev === 'SIGNED_OUT') clearWhoopCache();
     const was = session?.user.id; session = s;
     if (!s) { stopLive(); set({ state: 'signedOut', email: undefined }); return; }
     set({ email: s.user.email ?? undefined });
