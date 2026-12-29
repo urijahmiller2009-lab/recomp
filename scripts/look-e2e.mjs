@@ -23,6 +23,13 @@ async function run(name, opts) {
   check(`${name}: remaining digits match on open`, a.join() === (await spoken(page)).join() && a.length === 4, a.join(' '));
   await page.screenshot({ path: `${SHOTS}/look-${name}-log.png` });
 
+  // contour lines behind the header: they appear, then never redraw, and only show on the Log screen
+  await page.waitForSelector('.topographic-flow[data-ready=true]', { state: 'attached', timeout: 8000 });
+  const lines = async () => (await page.screenshot({ clip: { x: 0, y: 0, width: opts.viewport.width, height: 60 } })).toString('base64');
+  await page.waitForTimeout(300); const l1 = await lines(); await page.waitForTimeout(900);
+  check(`${name}: header lines are still`, l1 === (await lines()));
+  await page.screenshot({ path: `${SHOTS}/look-${name}-header.png` });
+
   // log a meal the usual way; the numbers must land on the right values
   const h = page.locator('[data-testid=slot-breakfast]'); if ((await h.getAttribute('aria-expanded')) !== 'true') await h.click();
   await page.fill('[data-testid=logtext-breakfast]', '1 scoop peanut butter protein powder'); await page.click('[data-testid=parse-breakfast]');
@@ -51,6 +58,9 @@ async function run(name, opts) {
   }
   check(`${name}: highlight settles even after a slow frame`, clean);
   check(`${name}: highlight is drawn`, await pill());
+  const vis = () => page.locator('.log-backdrop').evaluate((e) => getComputedStyle(e).visibility);
+  await page.click('.tab:has-text("Lift")'); await page.waitForTimeout(150); const v1 = await vis(); await page.click('.tab:has-text("Log")'); await page.waitForTimeout(400);
+  check(`${name}: header lines only on Log, drawn once`, v1 === 'hidden' && (await vis()) === 'visible' && (await page.locator('.topographic-flow-canvas').count()) === 1);
   await page.locator('.tabbar').screenshot({ path: `${SHOTS}/look-${name}-tabbar.png` });
   await page.goto(BASE + '#/log/add?meal=lunch'); await page.waitForTimeout(400); await page.click('.tab:has-text("Log")'); await page.waitForTimeout(200);
   check(`${name}: tapping the open tab goes back to its first screen`, (await page.evaluate(() => location.hash)) === '#/log');

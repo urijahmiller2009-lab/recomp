@@ -60,8 +60,10 @@ function LogScreen({ date }: { date?: string }) {
   const waterGoal = plans[d].practice ? ctx.settings.waterGoalPractice : ctx.settings.waterGoal;
   return (
     <div {...swipe}>
-      <TopBar title="Log" />
-      <DateNav date={d} today={today} onChange={setDate} />
+      <div className="log-head">
+        <TopBar title="Log" />
+        <DateNav date={d} today={today} onChange={setDate} />
+      </div>
       <RemainingBar left={left} />
       {d === today && <WhoopCard today={today} />}
       {MEALS.map((m) => (
