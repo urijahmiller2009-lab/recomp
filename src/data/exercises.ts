@@ -142,13 +142,14 @@ const X = (exId: string, sets = 2, reps = '7-10', extra: Partial<PlannedExercise
 const ADD = { addon: true };
 /** Exact plan per split day (order, sets x reps). Every split exercise: tempo 3-1-1-0, rest 2-2:30. */
 export const SPLIT_PLANS: Record<1 | 2 | 3 | 4, PlannedExercise[]> = {
-  1: [X('plate-chest-press'), X('incline-press', 2, '7-10', ADD), X('upper-chest-fly'), X('mid-chest-fly'), X('pull-up', 2, '7-10', { ...ADD, name: 'Pull-ups (assisted if needed)' }),
-    X('sa-pulldown', 2, '7-10', { note: 'each arm' }), X('lying-lat-pullover'), X('lateral-raise', 5, '7-10', ADD), X('incline-tri-pushdown'), X('cable-curl'), X('hanging-leg-raise', 3, '10-15', ADD)],
-  3: [X('lat-row'), X('pull-up', 2, '7-10', ADD), X('sa-pulldown', 2, '7-10', { note: 'each arm' }), X('sa-low-row', 2, '7-10', { note: 'each arm' }), X('incline-press', 2, '7-10', ADD),
-    X('lateral-raise', 5, '7-10', ADD), X('cable-y-raise'), X('reverse-fly'), X('incline-db-curl'), X('rope-pushdown', 2, '7-10', ADD), X('ab-wheel', 3, '8-12', ADD)],
-  2: [X('hack-squat'), X('hack-sissy'), X('bulgarian', 2, '7-10', { note: 'each leg' }), X('seated-ham-curl'), X('hack-calf'), X('lateral-raise', 5, '7-10', ADD),
+  // Back and side delts go first on upper days, and side delts right after the main leg lift on lower days.
+  1: [X('pull-up', 2, '7-10', { ...ADD, name: 'Pull-ups (assisted if needed)' }), X('sa-pulldown', 2, '7-10', { note: 'each arm' }), X('lateral-raise', 5, '7-10', ADD), X('lying-lat-pullover'),
+    X('plate-chest-press'), X('incline-press', 2, '7-10', ADD), X('upper-chest-fly'), X('mid-chest-fly'), X('incline-tri-pushdown'), X('cable-curl'), X('hanging-leg-raise', 3, '10-15', ADD)],
+  3: [X('pull-up', 2, '7-10', ADD), X('lat-row'), X('sa-low-row', 2, '7-10', { note: 'each arm' }), X('lateral-raise', 5, '7-10', ADD), X('sa-pulldown', 2, '7-10', { note: 'each arm' }),
+    X('cable-y-raise'), X('reverse-fly'), X('incline-press', 2, '7-10', ADD), X('incline-db-curl'), X('rope-pushdown', 2, '7-10', ADD), X('ab-wheel', 3, '8-12', ADD)],
+  2: [X('hack-squat'), X('lateral-raise', 5, '7-10', ADD), X('hack-sissy'), X('bulgarian', 2, '7-10', { note: 'each leg' }), X('seated-ham-curl'), X('hack-calf'),
     X('cable-curl', 2, '7-10', { ...ADD, name: 'Cable or dumbbell curl' }), X('rope-pushdown', 2, '7-10', ADD), X('cable-crunch', 3, '10-15')],
-  4: [X('leg-extension'), X('leg-press-heels'), X('deficit-rdl'), X('ghr-back-ext'), X('db-stretch-fly'), X('cable-front-raise'), X('lateral-raise', 5, '7-10', ADD),
+  4: [X('leg-press-heels'), X('lateral-raise', 5, '7-10', ADD), X('leg-extension'), X('deficit-rdl'), X('ghr-back-ext'), X('db-stretch-fly'), X('cable-front-raise'),
     X('oh-tri-ext'), X('cable-curl', 2, '7-10', { ...ADD, name: 'Cable or dumbbell curl' }), X('hanging-leg-raise', 3, '10-15 (ab wheel 8-12)', { ...ADD, name: 'Hanging leg raises or ab wheel' })],
 };
 

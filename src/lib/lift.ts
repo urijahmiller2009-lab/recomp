@@ -88,6 +88,7 @@ export async function finishSession(s: Session, aiReady: boolean): Promise<Finis
       if (!set.done || set.r <= 0) { set.pr = null; continue; }
       const kind = detectPR(seen, set);
       set.pr = kind;
+      if (prev.length) seen.push(set); // a second set that only matches the first is not another PR
       if (kind) { prs++; await db.prs.add({ exId: e.exId, name: e.name, date: s.date, kind, w: set.w, r: set.r, e1rm: e1rm(set.w, set.r) }); }
     }
   }

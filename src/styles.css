@@ -127,7 +127,13 @@ label.field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; 
 .pill-nav::-webkit-scrollbar { display: none; }
 .pill-nav .chip { flex: none; }
 .timer { font-family: inherit; font-size: 54px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
-.rest-float { position: fixed; left: 16px; right: 16px; bottom: calc(var(--safe-bottom) + 70px + var(--dock-h)); z-index: 40; max-width: 488px; margin: 0 auto; }
+.rest-float { position: fixed; left: 12px; right: 12px; bottom: calc(var(--safe-bottom) + 68px + var(--dock-h)); z-index: 40; max-width: 508px; margin: 0 auto; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r); background: var(--card2); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
+.rest-float .arc { transition: stroke-dashoffset .3s linear; }
+.rest-num { font-size: 15px; position: relative; }
+.rest-btn { min-width: 48px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--track); color: var(--text); font-weight: 700; font-size: 15px; }
+/* up top while resting, so it never sits on the Done button */
+.resting .toast { bottom: auto; top: calc(var(--safe-top) + 10px); }
+.resting .app { padding-bottom: calc(var(--safe-bottom) + 176px + var(--dock-h)); }
 .label-card { background: #fff; color: #111; border-radius: 12px; padding: 12px; font-family: Helvetica, Arial, sans-serif; }
 .label-card .lrow { display: flex; justify-content: space-between; border-top: 1px solid #ccc; padding: 4px 0; }
 .label-card .thick { border-top: 8px solid #111; }
@@ -359,3 +365,40 @@ button.row-item:active { background: rgba(255,255,255,0.05); }
 .log-backdrop { position: absolute; top: 0; left: 0; right: 0; height: calc(var(--safe-top) + 122px); pointer-events: none; -webkit-mask-image: linear-gradient(#000 30%, transparent); mask-image: linear-gradient(#000 30%, transparent); }
 @media (min-width: 600px) { .log-backdrop { -webkit-mask-image: radial-gradient(closest-side, #000 35%, transparent); mask-image: radial-gradient(closest-side, #000 35%, transparent); } }
 @media print { .log-backdrop { display: none; } }
+
+/* ---------- workout: one exercise at a time ---------- */
+.wk-head { display: flex; align-items: center; gap: 12px; }
+.chromatic-button.start-workout { margin: 0 0 12px; }
+.wk-steps { scroll-margin-top: calc(var(--safe-top) + 8px); }
+.wk-steps .stepper__header { overflow-x: auto; scrollbar-width: none; border-radius: 16px; background: var(--card); overscroll-behavior-x: contain; }
+.wk-steps .stepper__header::-webkit-scrollbar { display: none; }
+.wk-steps .stepper__track { width: max-content; min-width: 100%; }
+.wk-steps .stepper__segment { flex: 1 0 44px; height: 44px; padding: 0; cursor: auto; }
+.wk-steps .stepper__text { display: none; }
+.wk-steps .stepper__body { padding: 10px 0 0; }
+.step-btn { width: 100%; height: 44px; border: 0; background: none; color: var(--muted); font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; border-radius: 12px; }
+.step-btn.on { color: var(--text); }
+.step-btn.done { color: var(--good); }
+.spotlight-card.ex-card { padding: 14px; border-radius: var(--r); margin-bottom: 12px; background: var(--card); box-shadow: none; }
+.ex-card .spotlight-card__border { background: var(--border); }
+.then-now { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 6px; }
+.then-now > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.then-now b { font-size: 17px; line-height: 1.25; }
+.then-now .now { color: var(--accent); }
+.sets { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.set-chip { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border); background: none; color: var(--muted); font-size: 15px; font-weight: 600; }
+.set-chip.done { color: var(--good); }
+.set-chip.on { background: var(--card2); border-color: var(--accent); color: var(--text); }
+.set-chip.add { padding: 0; border-style: dashed; }
+.setpad { display: flex; flex-direction: column; gap: 10px; }
+.dial { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 10px; }
+.dial-btn { height: 60px; border: 0; border-radius: 14px; background: var(--card2); color: var(--text); display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
+.dial-btn:active, .rest-btn:active { background: var(--border); }
+.dial-num { display: flex; align-items: baseline; justify-content: center; gap: 6px; }
+.dial-num .input { min-height: 60px; padding: 0; border-color: transparent; background: none; font-size: 40px; font-weight: 700; text-align: center; }
+.dial-num span { font-size: 15px; }
+.btn.set-done { min-height: 58px; font-size: 18px; }
+.how { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 14px; }
+.badge-num.sm { width: 28px; height: 28px; border-radius: 9px; font-size: 14px; }
+.wk-sum { padding: 14px 22px; }
+.wk-add { margin: 0 0 20px; }

@@ -1,17 +1,22 @@
-// Readable workout logger. Works on a saved session or on the prebuilt (unsaved) plan for a date;
-// the first edit saves it and asks the quick readiness check-in.
+// Workout logger: one exercise at a time with big buttons, and the whole list below to jump around.
+// Works on a saved session or on the prebuilt (unsaved) plan for a date; the first edit saves it.
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, setKV } from '../db';
 import type { Session, ExerciseLog, Target, Readiness } from '../types';
 import { Icon } from '../components/Icon';
-import { NumInput, Sheet, Seg, Stepper, Bar } from '../components/ui';
+import { NumInput, Sheet, Seg, Stepper, ProgressRing } from '../components/ui';
+import ExerciseSteps, { Step } from '../components/reactbits/Stepper';
+import SpotlightCard from '../components/reactbits/SpotlightCard';
+import { ChromaticButton } from '../components/reactdrops/chromatic-button';
+import { SetPad } from '../components/SetPad';
 import { findExercise, TEMPO_TEXT, EX_BY_ID, MUSCLE_LABEL, estMinutes } from '../data/exercises';
 import { detectPR, parsePct, pctWeight, platesPerSide, e1rm } from '../lib/progression';
-import { readinessAdvice, prevSetsFor, lastSessionSets, finishSession, emptyExercise, ensureCustomExercise, exerciseNames, setSub, type FinishResult } from '../lib/lift';
-import { unlockAudio, toast, act } from '../lib/hooks';
+import { readinessAdvice, prevSetsFor, lastSessionSets, finishSession, emptyExercise, stepFor, ensureCustomExercise, exerciseNames, setSub, type FinishResult } from '../lib/lift';
+import { unlockAudio, toast, act, useToday } from '../lib/hooks';
 import { nav } from '../lib/router';
-import { ExerciseCard } from '../components/kit';
+import { afterSet, allSetsDone, sessionTotals, suggestSet } from '../lib/setpad';
+import { startRest, stopRest } from '../lib/rest';
 import { aiReady } from '../lib/coach';
 import { weekStart } from '../lib/dates';
 import { AddExerciseSheet, FinishSheet, AiReviewCard } from './LiftLogger';
@@ -30,22 +35,29 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
   const [result, setResult] = useState<FinishResult | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [howTo, setHowTo] = useState<Record<number, boolean>>({});
-  const [expanded, setExpanded] = useState<Record<number, boolean>>({});
+  const today = useToday();
+  const firstOpen = (x: Session) => Math.max(0, x.exercises.findIndex((e) => !allSetsDone(e)));
+  const [cur, setCur] = useState(() => firstOpen(initial)); // the exercise on screen
+  const [sel, setSel] = useState<number | null>(null); // a set you tapped to change; null = the next one to do
+  const [rev, setRev] = useState(0); // Undo restarts the number pad
+  const [begun, setBegun] = useState(false);
+  const startedAt = useRef<number | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const moveT = useRef<any>(null);
   const [subFor, setSubFor] = useState<number | null>(null);
   const [readyOpen, setReadyOpen] = useState(false);
-  const refs = useRef<(HTMLDivElement | null)[]>([]);
   const saveT = useRef<any>(null);
   const idRef = useRef<number | undefined>(initial.id);
 
   useEffect(() => { exerciseNames().then(setNames); }, []);
   // A different date/session was passed in.
-  useEffect(() => { if (initial.id && initial.id === idRef.current) return; setS(structuredClone(initial)); idRef.current = initial.id; setResult(null); }, [initial.id, initial.date, initial.name]);
+  useEffect(() => { if (initial.id && initial.id === idRef.current) return; setS(structuredClone(initial)); idRef.current = initial.id; setResult(null); setCur(firstOpen(initial)); setSel(null); setBegun(false); }, [initial.id, initial.date, initial.name]);
 
   const persist = (n: Session) => {
     clearTimeout(saveT.current);
     if (!idRef.current) {
       idRef.current = -1; // saving
-      db.sessions.add({ ...n, startedAt: Date.now() }).then((id) => { idRef.current = id; setS((c) => ({ ...c, id })); });
+      db.sessions.add({ ...n, startedAt: startedAt.current ?? Date.now() }).then((id) => { idRef.current = id; setS((c) => ({ ...c, id })); });
       return;
     }
     if (idRef.current > 0) saveT.current = setTimeout(() => db.sessions.put({ ...n, id: idRef.current }), 250);
@@ -53,33 +65,42 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
   const latest = useRef(s); latest.current = s;
   const update = (fn: (x: Session) => void) => { const n = structuredClone(latest.current); fn(n); latest.current = n; setS(n); persist(n); };
 
+  const n = s.exercises.length, ei = Math.min(cur, n - 1);
+  useEffect(() => {
+    const strip = top.current?.querySelector<HTMLElement>('.stepper__header'), seg = strip?.querySelectorAll<HTMLElement>('.stepper__segment')[ei];
+    if (strip && seg) strip.scrollTo({ left: seg.offsetLeft - strip.clientWidth / 2 + seg.offsetWidth / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [ei, n, !!settings]);
+  useEffect(() => () => clearTimeout(moveT.current), []);
+
   if (!settings) return null;
   const tmap: Record<string, Target> = Object.fromEntries(targets.map((t) => [t.exId, t]));
   const groups = s.exercises.map((e) => e.group);
   const isDone = s.status === 'done';
-  const exDone = (e: ExerciseLog) => e.sets.length > 0 && e.sets.every((x) => x.done);
-  const doneCount = s.exercises.filter(exDone).length;
-  const totalSets = s.exercises.reduce((a, e) => a + e.sets.length, 0);
+  const tot = sessionTotals(s);
   const adv = readinessAdvice(s.readiness);
 
-  const onCheck = (ei: number, si: number) => {
+  const show = (i: number, scroll = false) => { clearTimeout(moveT.current); setCur(i); setSel(null); if (scroll) top.current?.scrollIntoView({ block: 'start' }); };
+
+  /** One tap: save the set, start the rest ring, line up the next one. Tapping a finished set takes the check off. */
+  const onDone = (ei: number, si: number, v: { w: number; r: number }) => {
     unlockAudio();
-    const e = s.exercises[ei], set = e.sets[si], nowDone = !set.done;
-    let prKind: string | null = null;
-    if (nowDone && set.r > 0) prKind = detectPR(prevSetsFor(all, e.exId, idRef.current), set);
+    const e = latest.current.exercises[ei];
+    if (e.sets[si].done) { update((x) => { Object.assign(x.exercises[ei].sets[si], v, { done: false, pr: null }); }); setSel(null); return; }
+    const past = prevSetsFor(all, e.exId, idRef.current);
+    const pr = past.length ? detectPR([...past, ...e.sets.filter((x) => x.done)], v) : null;
     const before = structuredClone(latest.current);
-    update((x) => { x.exercises[ei].sets[si].done = nowDone; x.exercises[ei].sets[si].pr = nowDone ? (prKind as any) : null; const nx = x.exercises[ei].sets[si + 1]; if (nowDone && nx && !nx.done && set.w) nx.w = set.w; });
-    if (!nowDone) return;
-    toast(`Set ${si + 1} logged: ${set.w} x ${set.r}`, { label: 'Undo', run: () => { latest.current = before; setS(before); persist(before); } });
-    if (prKind) setTimeout(() => toast(prKind === 'weight' ? `Weight PR: ${set.w} lb` : prKind === 'rep' ? `Rep PR: ${set.w} x ${set.r}` : `Est. max PR: ${e1rm(set.w, set.r)} lb`), 1500);
-    const g = e.group;
-    if (g) {
-      const members = s.exercises.map((x, i) => (x.group === g ? i : -1)).filter((i) => i >= 0);
-      const pos = members.indexOf(ei);
-      if (pos < members.length - 1) { refs.current[members[pos + 1]]?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-    }
-    const allDone = e.sets.every((x, j) => (j === si ? true : x.done));
-    if (allDone) setTimeout(() => refs.current[ei + 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
+    update((x) => {
+      const sets = x.exercises[ei].sets;
+      Object.assign(sets[si], v, { done: true, pr });
+      const nx = sets[si + 1]; if (nx && !nx.done && v.w) nx.w = v.w;
+    });
+    setSel(null);
+    const go = afterSet(latest.current.exercises, ei);
+    if (isDone || go.finished) stopRest(); else if (go.rest) startRest(settings.restTimerSec);
+    clearTimeout(moveT.current);
+    if (!isDone && go.next !== ei) moveT.current = setTimeout(() => setCur(go.next), 450); // long enough to see the check land
+    const prText = pr === 'weight' ? `, weight PR` : pr === 'rep' ? ', rep PR' : pr ? `, est. max PR ${e1rm(v.w, v.r)} lb` : '';
+    toast(`Set ${si + 1}: ${v.w} x ${v.r}${prText}`, { label: 'Undo', run: () => { if (latest.current.status !== before.status) return; clearTimeout(moveT.current); latest.current = before; setS(before); persist(before); stopRest(); setCur(ei); setSel(null); setRev((r) => r + 1); } });
   };
 
   const toggleSuperset = (ei: number) => update((x) => {
@@ -90,73 +111,94 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
     e.group = letter; nx.group = letter;
   });
 
+  const card = (i: number) => {
+    const e = s.exercises[i];
+    const t = tmap[e.exId];
+    const last = lastSessionSets(all, e.exId, idRef.current);
+    const def = findExercise(e.exId, custom);
+    const max = maxes.find((m) => m.exId === e.exId);
+    const pct = e.pctNote ? parsePct(e.pctNote) : null;
+    const done = allSetsDone(e);
+    const reps = e.reps ?? (pct ? String(pct.reps) : '7-10');
+    const open = e.sets.findIndex((x) => !x.done);
+    const si = sel != null && sel < e.sets.length ? sel : open;
+    const sub = e.plannedExId && e.plannedExId !== e.exId ? `Sub for ${EX_BY_ID[e.plannedExId]?.name}` : e.ankle ? 'Ankle-safe swap (seated/lying)' : '';
+    return (
+      <SpotlightCard className="card ex-card" spotlightColor="#FF8A3D" proximity={0} spotlightSize={260} intensity={0.1} borderGlow={0.4} data-testid="exercise">
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="ex-name">{e.name}</div>
+            <div className="small muted">{[`${e.sets.length} x ${reps}${e.note ? ` ${e.note}` : ''}`, def.muscles.slice(0, 2).map((m) => MUSCLE_LABEL[m]).join(', '), e.group && `Superset ${e.group}`].filter(Boolean).join(' · ')}</div>
+            {sub && <div className="small muted">{sub}</div>}
+          </div>
+          <button className="icon-btn plain" onClick={() => setSubFor(i)} aria-label="Options"><Icon name="more" size={20} /></button>
+        </div>
+        <div className="then-now">
+          <div><span className="small muted">Last time</span><b className="num">{last ? last.map((x) => `${x.w} x ${x.r}`).join(', ') : 'First time'}</b></div>
+          <div><span className="small muted">Today{t?.source === 'ai' ? ' (AI)' : ''}</span><b className="num now">{pct ? `${pct.sets} x ${pct.reps}${pct.pct ? ` @ ${pct.pct}%` : ''}` : t ? `${t.weight} x ${t.reps}` : '8-10 good reps'}</b></div>
+        </div>
+        {t && !pct && <div className="small muted">{t.why}</div>}
+        {pct?.pct && max && <div className="small">{pct.pct}% of {max.current} = <b>{pctWeight(max.current, pct.pct)} lb</b>, per side: {platesPerSide(pctWeight(max.current, pct.pct)).plates.join(' + ') || 'empty bar'}</div>}
+        <div className="sets">
+          {e.sets.map((x, k) => (
+            <button key={k} className={`set-chip num ${x.done ? 'done' : ''} ${k === si ? 'on' : ''}`} aria-pressed={k === si} aria-label={`Set ${k + 1}${x.done ? `, done, ${x.w} by ${x.r}` : ''}`} onClick={() => setSel(k === sel ? null : k)}>
+              {x.pr ? <Icon name="trophy" size={15} /> : x.done ? <Icon name="check" size={15} stroke={3} /> : null}{x.done ? `${x.w} x ${x.r}` : `Set ${k + 1}`}
+            </button>
+          ))}
+          <button className="set-chip add" onClick={() => update((x) => { const l = x.exercises[i].sets.at(-1); x.exercises[i].sets.push({ w: l?.w ?? 0, r: 0, done: false }); })} aria-label="Add a set"><Icon name="plus" size={18} /></button>
+          {e.sets.length > 1 && !e.sets.at(-1)!.done && <button className="set-chip add" onClick={() => { setSel(null); update((x) => { x.exercises[i].sets.pop(); }); }} aria-label="Remove the last set"><Icon name="minus" size={18} /></button>}
+        </div>
+        {si >= 0 && <SetPad key={`${e.exId}-${i}-${si}-${e.sets[si].done}-${rev}-${!!t}-${!!last}`} n={si + 1} step={stepFor(e.exId, settings, custom)} done={e.sets[si].done} start={e.sets[si].done ? e.sets[si] : suggestSet(e, si, t, last)}
+          onEdit={(v) => update((x) => { Object.assign(x.exercises[i].sets[si], v); })} onDone={(v) => onDone(i, si, v)} />}
+        {done && si < 0 && i < n - 1 && <button className="btn block" onClick={() => show(i + 1)}>Next: {s.exercises[i + 1].name}</button>}
+        <button className="how" aria-expanded={!!howTo[i]} onClick={() => setHowTo({ ...howTo, [i]: !howTo[i] })}><Icon name="info" size={18} />How to<Icon name={howTo[i] ? 'up' : 'down'} size={16} /></button>
+        {howTo[i] && <div className="small" style={{ lineHeight: 1.5 }}>{def.howTo || 'No how-to saved for this exercise yet.'}{s.kind === 'split' && <div className="muted">Tempo: {TEMPO_TEXT}. Close to failure, full range.</div>}</div>}
+      </SpotlightCard>
+    );
+  };
+
   return (
     <div>
-      <div className="card accent">
-        <h2 style={{ fontSize: 22 }}>{title ?? s.name}</h2>
-        <div className="small muted mt" style={{ marginTop: 4 }}>{s.exercises.length} exercises | {totalSets} sets | about {estMinutes(totalSets)} min</div>
-        {s.exercises.length > 0 && <><div className="row between small mt"><span>{doneCount} of {s.exercises.length} exercises done</span>{isDone && <span className="chip good"><Icon name="check" size={14} />Finished</span>}</div><div className="mt" style={{ marginTop: 6 }}><Bar value={doneCount} goal={s.exercises.length} color="var(--good)" /></div></>}
-        {s.kind === 'split' && <div className="small muted mt">Every set: tempo {TEMPO_TEXT}, close to failure, full range.</div>}
+      <div className="card wk-head">
+        <div className="grow" style={{ minWidth: 0 }}>
+          <h2 style={{ fontSize: 22 }}>{title ?? s.name}</h2>
+          <div className="small muted">{n} exercise{n === 1 ? '' : 's'}, about {estMinutes(tot.planned)} min</div>
+          {isDone && <span className="chip good" style={{ marginTop: 6 }}><Icon name="check" size={14} />Finished</span>}
+        </div>
+        {tot.planned > 0 && <div data-testid="sets-ring"><ProgressRing value={tot.sets} goal={tot.planned} color="var(--good)" size={92} stroke={9}><div className="ring-mid num"><b style={{ fontSize: 22 }}>{tot.sets}</b><span>of {tot.planned} sets</span></div></ProgressRing></div>}
       </div>
+      {n > 0 && !tot.sets && !begun && !isDone && s.date === today && <ChromaticButton className="save-workout start-workout" color="#B44E16" colorMode="gradient-2" color2="#9C3417" borderRadius={25} speed={0.5} entrance="none"
+        onClick={() => { unlockAudio(); startedAt.current = Date.now(); setBegun(true); show(firstOpen(s), true); }}>Start workout</ChromaticButton>}
       {s.lighter && <div className="card warn small">Lighter version: 1 set each, stop 2-3 reps short.</div>}
       {adv.level !== 'ok' && !isDone && <div className={`card ${adv.level === 'low' ? 'danger' : 'warn'} small`}>{adv.lines.join(' ')}</div>}
       {s.aiReviewPending && isDone && <AiReviewCard s={s} />}
-      {s.exercises.length === 0 && <div className="card small muted">{s.kind === 'school' ? 'School lift - log what your coach assigns. Save it as a template later and it will be prebuilt on every school day.' : 'No exercises yet.'}</div>}
+      {n === 0 && <div className="card small muted">{s.kind === 'school' ? 'School lift - log what your coach assigns. Save it as a template later and it will be prebuilt on every school day.' : 'No exercises yet.'}</div>}
 
-      {s.exercises.map((e, ei) => {
-        const t = tmap[e.exId];
-        const last = lastSessionSets(all, e.exId, idRef.current);
-        const def = findExercise(e.exId, custom);
-        const max = maxes.find((m) => m.exId === e.exId);
-        const pct = e.pctNote ? parsePct(e.pctNote) : null;
-        const done = exDone(e);
-        const collapsed = done && !expanded[ei];
-        const reps = e.reps ?? (pct ? String(pct.reps) : '7-10');
-        if (collapsed) return (
-          <button key={ei} ref={(el) => { refs.current[ei] = el as any; }} className="card row" style={{ width: '100%', textAlign: 'left' }} onClick={() => setExpanded({ ...expanded, [ei]: true })}>
-            <span className="badge-num done"><Icon name="check" size={18} stroke={3} /></span>
-            <div className="grow" style={{ minWidth: 0 }}><div className="b ellip">{e.name}</div><div className="small muted num">{e.sets.map((x) => `${x.w} x ${x.r}`).join(', ')}{e.sets.some((x) => x.pr) ? ' | PR' : ''}</div></div>
-            <Icon name="down" size={18} />
-          </button>
-        );
-        return (
-          <ExerciseCard key={ei} cardRef={(el) => { refs.current[ei] = el; }} index={ei} name={e.name} done={done} onOptions={() => setSubFor(ei)}
-            superset={!!e.group && (groups[ei - 1] === e.group || groups[ei + 1] === e.group)}
-            sub={e.plannedExId && e.plannedExId !== e.exId ? `Sub for ${EX_BY_ID[e.plannedExId]?.name}` : e.ankle ? 'Ankle-safe swap (seated/lying)' : undefined}>
-            <div className="ex-sets mt">{e.sets.length} x {reps}{e.note ? <span className="small muted" style={{ fontWeight: 500 }}> {e.note}</span> : null}</div>
-            <div className="mt" style={{ marginTop: 6 }}>
-              {t ? <div className="target">Target: {t.weight} lb x {t.reps}{t.source === 'ai' ? ' (AI)' : ''}</div>
-                : <div className="target" style={{ fontSize: 15 }}>Pick a weight you can do 8-10 times</div>}
-              {last && <div className="small muted num">Last: {last.map((x) => `${x.w} x ${x.r}`).join(', ')}</div>}
-              {t && <div className="small muted">{t.why}</div>}
-            </div>
-            <div className="row wrap mt" style={{ gap: 6 }}>
-              {def.muscles.slice(0, 2).map((m) => <span key={m} className="chip">{MUSCLE_LABEL[m]}</span>)}
-              {e.group && <span className="chip" style={{ color: 'var(--type-school)' }}>Superset {e.group}</span>}
-            </div>
-            {pct?.pct && max && <div className="small mt">{pct.sets} x {pct.reps} @ {pct.pct}% of {max.current} = <b>{pctWeight(max.current, pct.pct)} lb</b> | per side: {platesPerSide(pctWeight(max.current, pct.pct)).plates.join(' + ') || 'empty bar'}</div>}
-            <button className="row mt" style={{ background: 'none', border: 0, padding: 0, color: 'var(--muted)', minHeight: 36 }} onClick={() => setHowTo({ ...howTo, [ei]: !howTo[ei] })}><Icon name="info" size={18} /><span className="small">How to</span><Icon name={howTo[ei] ? 'up' : 'down'} size={16} /></button>
-            {howTo[ei] && <div className="small" style={{ lineHeight: 1.5 }}>{def.howTo || 'No how-to saved for this exercise yet.'}</div>}
-            <div className="set-row2 small muted mt"><span>Set</span><span className="center">lb</span><span className="center">Reps</span><span /></div>
-            {e.sets.map((set, si) => (
-              <div key={si} className={`set-row2 ${set.pr ? 'pr' : ''}`}>
-                <span className="center b">{set.pr ? <span style={{ color: 'var(--accent)' }}><Icon name="trophy" size={18} /></span> : si + 1}</span>
-                <NumInput value={set.w || ''} onChange={(v) => update((x) => { x.exercises[ei].sets[si].w = v === '' ? 0 : v; })} placeholder={t ? String(t.weight) : 'lb'} />
-                <NumInput value={set.r || ''} onChange={(v) => update((x) => { x.exercises[ei].sets[si].r = v === '' ? 0 : v; })} placeholder={reps.split(' ')[0]} inputMode="numeric" />
-                <button className={`check ${set.done ? 'on' : ''}`} onClick={() => onCheck(ei, si)} aria-label={`Set ${si + 1} done`}><Icon name="check" size={24} stroke={2.6} /></button>
-              </div>
-            ))}
-            <div className="row mt" style={{ gap: 6 }}>
-              <button className="btn sm ghost" onClick={() => update((x) => { const l = x.exercises[ei].sets.at(-1); x.exercises[ei].sets.push({ w: l?.w ?? 0, r: 0, done: false }); })}><Icon name="plus" size={16} />Set</button>
-              {e.sets.length > 1 && <button className="btn sm ghost" onClick={() => update((x) => { x.exercises[ei].sets.pop(); })}><Icon name="minus" size={16} />Set</button>}
-              {done && <button className="btn sm ghost" onClick={() => setExpanded({ ...expanded, [ei]: false })}><Icon name="up" size={16} />Collapse</button>}
-            </div>
-          </ExerciseCard>
-        );
-      })}
+      {n > 0 && <div ref={top} className="wk-steps">
+        <ExerciseSteps step={ei + 1} onStepChange={(k) => show(k - 1)} frame={false} width="100%" showFooter={false} radius={16}
+          style={{ '--stepper-well': 'var(--card)', '--stepper-tile': 'var(--card2)', '--stepper-tile-edge': 'var(--border)', '--stepper-tile-shadow': 'none', '--stepper-tile-highlight': 'transparent' } as React.CSSProperties}
+          renderStepIndicator={({ step, currentStep, onStepClick }) => { const e = s.exercises[step - 1], d = allSetsDone(e); return (
+            <button className={`step-btn num ${d ? 'done' : ''} ${step === currentStep ? 'on' : ''}`} aria-current={step === currentStep ? 'step' : undefined} aria-label={`Exercise ${step}: ${e.name}${d ? ', done' : ''}`} onClick={() => onStepClick(step)}>{d ? <Icon name="check" size={18} stroke={3} /> : step}</button>); }}>
+          {/* only the open one is drawn */}
+          {s.exercises.map((e, i) => <Step key={i} title={e.name}>{i === ei ? card(i) : null}</Step>)}
+        </ExerciseSteps>
+      </div>}
 
-      <button className="btn block" onClick={() => setAddOpen(true)}><Icon name="plus" size={18} />Add exercise</button>
-      {!isDone && s.exercises.some((e) => e.sets.some((x) => x.done)) && <button className="btn primary block mt" onClick={() => setFinishOpen(true)}>Finish workout</button>}
+      {!isDone && tot.sets > 0 && <button className={`btn block mb ${tot.sets === tot.planned ? 'primary' : ''}`} onClick={() => setFinishOpen(true)}>Finish workout</button>}
+
+      {n > 0 && <section className="group" data-testid="exercise-list">
+        <div className="group-h"><span>All exercises</span></div>
+        <div className="group-body">
+          {s.exercises.map((e, i) => { const d = e.sets.filter((x) => x.done); const all = allSetsDone(e); return (
+            <button key={i} className={`row-item ${i === ei ? 'sel' : ''}`} onClick={() => show(i, true)}>
+              <span className={`badge-num sm ${all ? 'done' : ''}`}>{all ? <Icon name="check" size={16} stroke={3} /> : i + 1}</span>
+              <div className="grow" style={{ minWidth: 0 }}><div className="ellip">{e.name}</div><div className="sub num ellip">{d.length ? d.map((x) => `${x.w} x ${x.r}`).join(', ') : `${e.sets.length} x ${e.reps ?? '7-10'}${e.note ? ` ${e.note}` : ''}`}{e.group ? ` · Superset ${e.group}` : ''}</div></div>
+              {e.sets.some((x) => x.pr) && <span className="chip good"><Icon name="trophy" size={14} />PR</span>}
+            </button>); })}
+        </div>
+      </section>}
+
+      <button className="btn block wk-add" onClick={() => setAddOpen(true)}><Icon name="plus" size={18} />Add exercise</button>
       {idRef.current && idRef.current > 0 && <button className="btn ghost danger block mt" onClick={async () => { const id = idRef.current!; idRef.current = undefined; setS(structuredClone({ ...initial, id: undefined })); await act('Deleted logged workout', () => db.sessions.delete(id)); }}>Delete logged workout</button>}
 
 
@@ -168,7 +210,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
         if (p) { ex.pctNote = pctS; ex.sets.forEach((x) => { x.r = p.reps; if (p.pct && max) x.w = pctWeight(max.current, p.pct); }); }
         const tt = tmap[d.id]; if (tt && !p?.pct) ex.sets.forEach((x) => { x.w = tt.weight; });
         update((x) => { x.exercises.push(ex); });
-        setAddOpen(false);
+        setAddOpen(false); show(latest.current.exercises.length - 1, true);
       }} />
 
       <Sheet open={subFor != null} onClose={() => setSubFor(null)} title="Exercise options">
@@ -193,7 +235,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
       }} />
 
       <FinishSheet open={finishOpen} s={s} result={result} onClose={() => setFinishOpen(false)} onFinish={async () => {
-        clearTimeout(saveT.current);
+        clearTimeout(saveT.current); stopRest();
         const r = await finishSession(structuredClone({ ...s, id: idRef.current && idRef.current > 0 ? idRef.current : undefined }), false);
         if (r.lighterWeek) await setKV('lighterWeek', { week: weekStart(s.date) });
         setResult(r);

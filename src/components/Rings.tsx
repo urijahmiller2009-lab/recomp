@@ -1,26 +1,11 @@
 // Today at a glance: one big calorie ring and three macro rings. Tap to flip between "left" and "done".
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import Counter from './reactbits/Counter';
 import { Icon } from './Icon';
+import { ProgressRing } from './ui';
 import { MODE_LABEL } from '../config/plan';
 import type { ISODate, Macros } from '../types';
 import { effectiveMode, type PlanState } from '../lib/calorieGoal';
-
-/** Plain SVG ring. The arc glides to its new length when the value changes. */
-export function ProgressRing({ value, goal, color, size, stroke, children }: { value: number; goal: number; color: string; size: number; stroke: number; children?: ReactNode }) {
-  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
-  const share = goal > 0 ? Math.min(1, Math.max(0, value / goal)) : 0;
-  return (
-    <div className="ring" style={{ width: size, height: size }}>
-      <svg width={size} height={size} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--track)" strokeWidth={stroke} fill="none" />
-        {/* a zero-length arc would still draw its round cap, so it fades out at 0 */}
-        <circle className="arc" cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - share)} opacity={share > 0 ? 1 : 0} />
-      </svg>
-      {children}
-    </div>
-  );
-}
 
 const KEY = 'recomp.rings';
 type View = 'left' | 'done';

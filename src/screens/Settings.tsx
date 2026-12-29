@@ -173,6 +173,8 @@ function Lifting({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void 
         <label className="li"><div className="grow"><div className="small">Ankle-safe mode</div><div className="tiny muted">Cardio is elliptical or walking only. Leg days use seated and lying machines (no lunges, calf raises or standing lifts). Turn off when the ankle is healed.</div></div><input type="checkbox" data-testid="ankle-safe" checked={!!s.ankleSafe} onChange={(e) => put({ ankleSafe: e.target.checked })} style={{ width: 22, height: 22 }} /></label>
       </div>
       <div className="card list">
+        <Row label="Rest between sets (seconds)" sub="0 turns the rest ring off"><NumInput value={s.restTimerSec} onChange={(v) => v !== '' && put({ restTimerSec: Math.min(600, Math.max(0, v)) })} inputMode="numeric" /></Row>
+        <label className="li"><div className="grow small">Beep when rest is over</div><input type="checkbox" checked={s.soundOn !== false} onChange={(e) => put({ soundOn: e.target.checked })} style={{ width: 22, height: 22 }} /></label>
         <div className="li"><div className="grow"><div className="small">Rotation start</div><div className="tiny muted">Week A = Day 1 + Day 2</div></div><input type="date" className="input" style={{ width: 160 }} value={s.rotationStart} onChange={(e) => put({ rotationStart: e.target.value })} /></div>
       </div>
       <h3 className="mb">Weight steps per exercise</h3>

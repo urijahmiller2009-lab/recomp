@@ -60,6 +60,22 @@ export function Seg<T extends string>({ value, options, onChange }: { value: T; 
   return <div className="seg">{options.map((o) => <button key={o.v} className={o.v === value ? 'on' : ''} onClick={() => onChange(o.v)}>{o.label}</button>)}</div>;
 }
 
+/** Plain SVG ring. The arc glides to its new length when the value changes. */
+export function ProgressRing({ value, goal, color, size, stroke, children }: { value: number; goal: number; color: string; size: number; stroke: number; children?: ReactNode }) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const share = goal > 0 ? Math.min(1, Math.max(0, value / goal)) : 0;
+  return (
+    <div className="ring" style={{ width: size, height: size }}>
+      <svg width={size} height={size} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} stroke="var(--track)" strokeWidth={stroke} fill="none" />
+        {/* a zero-length arc would still draw its round cap, so it fades out at 0 */}
+        <circle className="arc" cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - share)} opacity={share > 0 ? 1 : 0} />
+      </svg>
+      {children}
+    </div>
+  );
+}
+
 export function NumInput({ value, onChange, step = 1, placeholder, className = '', inputMode = 'decimal', ...rest }: { value: number | '' | undefined; onChange: (v: number | '') => void; step?: number; placeholder?: string; className?: string; inputMode?: 'decimal' | 'numeric'; [k: string]: any }) {
   const [txt, setTxt] = useState(value === undefined || value === '' ? '' : String(value));
   useEffect(() => { const s = value === undefined || value === '' ? '' : String(value); if (parseFloat(txt) !== value) setTxt(s); }, [value]);
