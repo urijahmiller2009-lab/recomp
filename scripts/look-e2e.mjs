@@ -65,10 +65,31 @@ async function run(name, opts) {
   check(`${name}: no page errors`, !errors.length, errors.join(' / '));
   await ctx.close();
 }
+/** Finish a workout: the Save button must be readable, big enough, save on the first tap, and rest when it can. */
+async function finish(name, opts) {
+  const ctx = await browser.newContext(opts);
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.clock.setFixedTime(new Date('2026-12-29T18:00:00')); // a split day with exercises
+  await page.goto(BASE + '#/lift'); const ex = page.locator('.ex-card').first(); await ex.waitFor();
+  await ex.locator('input').nth(0).fill('100'); await ex.locator('input').nth(1).fill('10'); await ex.locator('button.check').first().click();
+  await page.click('button:has-text("Finish workout")');
+  const b = page.locator('.save-workout'); await b.waitFor(); await page.waitForTimeout(700);
+  const box = await b.boundingBox();
+  check(`${name}: Save workout is full width and at least 44 px`, box.height >= 44 && box.width > 250, `${Math.round(box.width)}x${Math.round(box.height)}`);
+  await b.scrollIntoViewIfNeeded(); await b.screenshot({ path: `${SHOTS}/look-${name}-save.png` }); await page.screenshot({ path: `${SHOTS}/look-${name}-finish.png` });
+  await b.click(); await page.waitForSelector('text=Workout saved');
+  check(`${name}: one tap saves the workout, effect is gone after`, (await page.locator('.chromatic-surface').count()) === 0);
+  check(`${name}: no page errors while finishing`, !errors.length, errors.join(' / '));
+  await ctx.close();
+}
 await Promise.all([
   run('iphone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }),
+  finish('iphone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }),
   run('mac', { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 }),
+  finish('mac', { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 }),
   run('reduced', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: 'reduce' }),
+  finish('reduced', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: 'reduce' }),
 ]);
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
 await browser.close(); process.exit(failures ? 1 : 0);

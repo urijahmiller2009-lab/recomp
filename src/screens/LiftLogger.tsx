@@ -1,3 +1,4 @@
+import { ChromaticButton } from '../components/reactdrops/chromatic-button';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, setKV } from '../db';
@@ -85,7 +86,8 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
             ))}
           </div>
           <div className="small muted mt">{doneSets} sets checked off. Unchecked sets are ignored.</div>
-          <button className="btn primary block mt" disabled={busy} onClick={async () => { setBusy(true); await onFinish(); setBusy(false); }}>Save workout</button>
+          <ChromaticButton className="save-workout" color="#B44E16" colorMode="gradient-2" color2="#9C3417" borderRadius={25} speed={0.5} entrance="none"
+            disabled={busy} onClick={async () => { setBusy(true); await onFinish(); setBusy(false); }}>Save workout</ChromaticButton>
         </>
       )}
       {result && (
