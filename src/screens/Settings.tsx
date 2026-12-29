@@ -6,14 +6,15 @@ import type { Route } from '../lib/router';
 import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
 import { NumInput, SubHeader, Seg } from '../components/ui';
-import { useToday, useEngine, toast } from '../lib/hooks';
+import { useToday, toast } from '../lib/hooks';
 import { DOW_LONG } from '../lib/dates';
-import type { Settings, SlotKind, MacroTier } from '../types';
+import type { Settings, SlotKind } from '../types';
 import { EXERCISES, EX_BY_ID } from '../data/exercises';
 import { defaultStep } from '../lib/progression';
 import { exportData, importData } from '../lib/backup';
 import { SubTabs } from '../components/nav';
 import { AccountSettings } from './Account';
+import { PlanControls } from '../components/PlanSheet';
 import { suppItems, suppWarning } from '../lib/daydata';
 import type { SuppItem } from '../types';
 
@@ -109,26 +110,14 @@ function Row({ label, children, sub }: { label: string; children: React.ReactNod
 
 function Targets({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void }) {
   const today = useToday();
-  const engine = useEngine(today);
   const [mom, setMom] = useState<{ kcal: number; p: number; c: number; f: number } | null>(null);
   useEffect(() => { getKV('momDinner', { kcal: 850, p: 50, c: 70, f: 32 }).then(setMom); }, []);
-  const maint = s.maintenanceOverride ?? engine?.tdee ?? s.maintenanceStart;
   return (
     <div>
-      <div className="card">
-        <div className="small muted">Estimated maintenance</div>
-        <div className="big-num num">{maint} kcal</div>
-        <div className="tiny muted">{s.maintenanceOverride ? 'Manual override' : engine?.tdee ? 'Adaptive: last 2-3 weeks of intake + 7-day average weight change (~3,500 kcal/lb)' : 'Starting estimate - becomes adaptive after ~2 weeks of logging and weigh-ins'}</div>
-        {s.calorieAdjust !== 0 && <div className="tiny muted">Approved macro-review change: {s.calorieAdjust > 0 ? '+' : ''}{s.calorieAdjust} kcal</div>}
-        {engine?.guard.active && <div className="tiny" style={{ color: 'var(--fat)' }}>Guardrail active: +{s.guardrailBoost} kcal ({engine.guard.reason})</div>}
-        <div className="mt small">Practice days (Mon, Tue, Thu) = maintenance. Every other day = maintenance - 250. Never below {s.floor}.</div>
-      </div>
+      <div className="card"><PlanControls today={today} /></div>
       <div className="card list">
-        <Row label="Protein target (g)" sub="160-185 g, top priority"><NumInput value={s.proteinTarget} onChange={(v) => v !== '' && put({ proteinTarget: Math.max(160, Math.min(185, v)) })} /></Row>
+        <Row label="Protein target (g)" sub="160-185 g. Calories change through carbs, not protein"><NumInput value={s.proteinTarget} onChange={(v) => v !== '' && put({ proteinTarget: Math.max(160, Math.min(185, v)) })} /></Row>
         <Row label="Fat (g)"><NumInput value={s.fatTarget} onChange={(v) => v !== '' && put({ fatTarget: v })} /></Row>
-        <Row label="Starting maintenance"><NumInput value={s.maintenanceStart} onChange={(v) => v !== '' && put({ maintenanceStart: v })} /></Row>
-        <Row label="Override maintenance" sub="Leave blank for adaptive"><NumInput value={s.maintenanceOverride ?? ''} onChange={(v) => put({ maintenanceOverride: v === '' ? null : v })} /></Row>
-        <Row label="Guardrail boost (kcal)" sub="150-200 from carbs"><NumInput value={s.guardrailBoost} onChange={(v) => v !== '' && put({ guardrailBoost: Math.max(150, Math.min(200, v)) })} /></Row>
         <Row label="Water goal (oz)"><NumInput value={s.waterGoal} onChange={(v) => v !== '' && put({ waterGoal: v })} /></Row>
         <Row label="Water goal, practice days"><NumInput value={s.waterGoalPractice} onChange={(v) => v !== '' && put({ waterGoalPractice: v })} /></Row>
       </div>
@@ -161,10 +150,7 @@ function Schedule({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void
             <div className="b">{DOW_LONG[d]}</div>
             <select className="input" value={t.slot} onChange={(e) => set({ slot: e.target.value as SlotKind })}>{SLOTS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}</select>
             <input className="input" value={t.label} onChange={(e) => set({ label: e.target.value })} />
-            <div className="grid2">
-              <Seg value={t.practice ? 'y' : 'n'} onChange={(v) => set({ practice: v === 'y' })} options={[{ v: 'n', label: 'No practice' }, { v: 'y', label: 'Practice' }]} />
-              <Seg value={t.tier} onChange={(v: MacroTier) => set({ tier: v })} options={[{ v: 'practice', label: 'Maint.' }, { v: 'base', label: '-250' }]} />
-            </div>
+            <Seg value={t.practice ? 'y' : 'n'} onChange={(v) => set({ practice: v === 'y' })} options={[{ v: 'n', label: 'No practice' }, { v: 'y', label: 'Practice' }]} />
             {t.practice && <input className="input" placeholder="Practice note" value={t.practiceNote ?? ''} onChange={(e) => set({ practiceNote: e.target.value })} />}
           </div>
         );
@@ -187,6 +173,8 @@ function Lifting({ s, put }: { s: Settings; put: (p: Partial<Settings>) => void 
         <label className="li"><div className="grow"><div className="small">Ankle-safe mode</div><div className="tiny muted">Cardio is elliptical or walking only. Leg days use seated and lying machines (no lunges, calf raises or standing lifts). Turn off when the ankle is healed.</div></div><input type="checkbox" data-testid="ankle-safe" checked={!!s.ankleSafe} onChange={(e) => put({ ankleSafe: e.target.checked })} style={{ width: 22, height: 22 }} /></label>
       </div>
       <div className="card list">
+        <Row label="Rest between sets (seconds)" sub="0 turns the rest ring off"><NumInput value={s.restTimerSec} onChange={(v) => v !== '' && put({ restTimerSec: Math.min(600, Math.max(0, v)) })} inputMode="numeric" /></Row>
+        <label className="li"><div className="grow small">Beep when rest is over</div><input type="checkbox" checked={s.soundOn !== false} onChange={(e) => put({ soundOn: e.target.checked })} style={{ width: 22, height: 22 }} /></label>
         <div className="li"><div className="grow"><div className="small">Rotation start</div><div className="tiny muted">Week A = Day 1 + Day 2</div></div><input type="date" className="input" style={{ width: 160 }} value={s.rotationStart} onChange={(e) => put({ rotationStart: e.target.value })} /></div>
       </div>
       <h3 className="mb">Weight steps per exercise</h3>

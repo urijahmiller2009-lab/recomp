@@ -1,4 +1,3 @@
-import { ChromaticButton } from '../components/reactdrops/chromatic-button';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, setKV } from '../db';
@@ -8,6 +7,7 @@ import { NumInput, Sheet, SubHeader } from '../components/ui';
 import { findExercise, TEMPO_TEXT, EX_BY_ID } from '../data/exercises';
 import { detectPR, parsePct, pctWeight, platesPerSide, e1rm } from '../lib/progression';
 import { readinessAdvice, prevSetsFor, lastSessionSets, finishSession, emptyExercise, ensureCustomExercise, exerciseNames, setSub, setSchoolDay, type FinishResult } from '../lib/lift';
+import { sessionTotals } from '../lib/setpad';
 import { beep, unlockAudio, toast, useOnline } from '../lib/hooks';
 import { aiReady, callClaude, buildContext, systemPrompt, sessionReviewRequest, parseCoach, validateTargets, modeAPrompt } from '../lib/coach';
 import { nav } from '../lib/router';
@@ -72,7 +72,7 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
   const [tplName, setTplName] = useState('');
   const settings = useLiveQuery(() => db.settings.get('main'), []);
   if (!open) return null;
-  const doneSets = s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).length, 0);
+  const tot = sessionTotals(s);
   return (
     <Sheet open={open} onClose={onClose} title={result ? 'Workout saved' : 'Finish workout?'}>
       {!result && (
@@ -85,14 +85,18 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
               </div>
             ))}
           </div>
-          <div className="small muted mt">{doneSets} sets checked off. Unchecked sets are ignored.</div>
-          <ChromaticButton className="save-workout" color="#B44E16" colorMode="gradient-2" color2="#9C3417" borderRadius={25} speed={0.5} entrance="none"
-            disabled={busy} onClick={async () => { setBusy(true); await onFinish(); setBusy(false); }}>Save workout</ChromaticButton>
+          <div className="small muted mt">{tot.sets} sets checked off. Unchecked sets are ignored.</div>
+          <button className="btn primary block mt save-workout" disabled={busy} onClick={async () => { setBusy(true); await onFinish(); setBusy(false); }}>Save workout</button>
         </>
       )}
       {result && (
         <>
-          {result.prs > 0 && <div className="card accent small"><Icon name="trophy" size={16} /> {result.prs} PR{result.prs > 1 ? 's' : ''} this session. Saved to your PR list.</div>}
+          <div className="card eq wk-sum" data-testid="summary">
+            <div><b className="num">{tot.sets}</b><span>sets</span></div>
+            <div><b className="num">{Math.round(tot.volume).toLocaleString('en-US')}</b><span>lb moved</span></div>
+            <div><b className="num">{result.prs}</b><span>PR{result.prs === 1 ? '' : 's'}</span></div>
+          </div>
+          {tot.prs.length > 0 && <div className="card list">{tot.prs.map((p, i) => <div key={i} className="li"><span style={{ color: 'var(--accent)' }}><Icon name="trophy" size={18} /></span><div className="grow small b">{p.name}</div><div className="small num">{p.w} x {p.r}</div><span className="small muted">{p.kind === 'weight' ? 'weight' : p.kind === 'rep' ? 'reps' : 'est. max'}</span></div>)}</div>}
           {result.lighterWeek && <div className="card warn small">Many exercises stalled or dropped. Suggest a lighter week: 1 set each, stop 2-3 reps short, instead of adding weight.</div>}
           {result.maxPrompts.map((m) => (
             <div key={m.exId} className="card">

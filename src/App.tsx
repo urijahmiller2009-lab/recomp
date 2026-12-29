@@ -4,12 +4,15 @@ import { Icon } from './components/Icon';
 import GooeyNav from './components/reactbits/GooeyNav';
 import { LogBackdrop } from './components/LogBackdrop';
 import { UpdateBanner } from './components/UpdateBanner';
+import { RestTimer } from './components/RestTimer';
 import { useToast, useToday } from './lib/hooks';
 // each tab loads only when it's opened
 const LogRouter = lazy(() => import('./screens/Log').then((m) => ({ default: m.LogRouter })));
 const LiftRouter = lazy(() => import('./screens/Lift').then((m) => ({ default: m.LiftRouter })));
 const ProgressRouter = lazy(() => import('./screens/Progress').then((m) => ({ default: m.ProgressRouter })));
 const SettingsScreen = lazy(() => import('./screens/Settings').then((m) => ({ default: m.SettingsScreen })));
+// sets the day's calorie goal; loads after the first screen because it needs sync
+const PlanKeeper = lazy(() => import('./lib/plan').then((m) => ({ default: m.PlanKeeper })));
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { setMealTimesCache } from './lib/defaults';
@@ -92,7 +95,9 @@ export function App() {
     <>
       <UpdateBanner />
       {IN_MAC_APP && <DesktopBridge />}
+      <Suspense fallback={null}><PlanKeeper today={today} /></Suspense>
       <main className="app"><LogBackdrop show={top === 'log' && !route.parts[1]} /><Suspense fallback={null}>{screen}</Suspense></main>
+      <RestTimer show={top === 'lift'} />
       <div className="tabbar">
         <GooeyNav className="tabbar-inner" linkClassName="tab" items={NAV_ITEMS} activeIndex={TAB_IDS.indexOf(top)} onChange={(i) => nav('/' + TAB_IDS[i])}
           frame={false} color="#38291F" activeTextColor="var(--accent)" animationTime={420} timeVariance={160} particleCount={9} spread={20} wobble={0.35} hoverEffect={false} />

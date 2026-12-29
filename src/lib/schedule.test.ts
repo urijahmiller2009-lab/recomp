@@ -94,10 +94,10 @@ describe('prebuilt schedule', () => {
   });
   it('split plans match the prescribed exercises, sets and reps', () => {
     const fmt = (d: 1 | 2 | 3 | 4) => splitPlan(d).map((x) => `${x.exId}:${x.sets}x${x.reps}${x.note ? ' ' + x.note : ''}`);
-    expect(fmt(1)).toEqual(['plate-chest-press:2x7-10', 'incline-press:2x7-10', 'upper-chest-fly:2x7-10', 'mid-chest-fly:2x7-10', 'pull-up:2x7-10', 'sa-pulldown:2x7-10 each arm', 'lying-lat-pullover:2x7-10', 'lateral-raise:5x7-10', 'incline-tri-pushdown:2x7-10', 'cable-curl:2x7-10', 'hanging-leg-raise:3x10-15']);
-    expect(fmt(3)).toEqual(['lat-row:2x7-10', 'pull-up:2x7-10', 'sa-pulldown:2x7-10 each arm', 'sa-low-row:2x7-10 each arm', 'incline-press:2x7-10', 'lateral-raise:5x7-10', 'cable-y-raise:2x7-10', 'reverse-fly:2x7-10', 'incline-db-curl:2x7-10', 'rope-pushdown:2x7-10', 'ab-wheel:3x8-12']);
-    expect(fmt(2)).toEqual(['hack-squat:2x7-10', 'hack-sissy:2x7-10', 'bulgarian:2x7-10 each leg', 'seated-ham-curl:2x7-10', 'hack-calf:2x7-10', 'lateral-raise:5x7-10', 'cable-curl:2x7-10', 'rope-pushdown:2x7-10', 'cable-crunch:3x10-15']);
-    expect(fmt(4)).toEqual(['leg-extension:2x7-10', 'leg-press-heels:2x7-10', 'deficit-rdl:2x7-10', 'ghr-back-ext:2x7-10', 'db-stretch-fly:2x7-10', 'cable-front-raise:2x7-10', 'lateral-raise:5x7-10', 'oh-tri-ext:2x7-10', 'cable-curl:2x7-10', 'hanging-leg-raise:3x10-15 (ab wheel 8-12)']);
+    expect(fmt(1)).toEqual(['pull-up:2x7-10', 'sa-pulldown:2x7-10 each arm', 'lateral-raise:5x7-10', 'lying-lat-pullover:2x7-10', 'plate-chest-press:2x7-10', 'incline-press:2x7-10', 'upper-chest-fly:2x7-10', 'mid-chest-fly:2x7-10', 'incline-tri-pushdown:2x7-10', 'cable-curl:2x7-10', 'hanging-leg-raise:3x10-15']);
+    expect(fmt(3)).toEqual(['pull-up:2x7-10', 'lat-row:2x7-10', 'sa-low-row:2x7-10 each arm', 'lateral-raise:5x7-10', 'sa-pulldown:2x7-10 each arm', 'cable-y-raise:2x7-10', 'reverse-fly:2x7-10', 'incline-press:2x7-10', 'incline-db-curl:2x7-10', 'rope-pushdown:2x7-10', 'ab-wheel:3x8-12']);
+    expect(fmt(2)).toEqual(['hack-squat:2x7-10', 'lateral-raise:5x7-10', 'hack-sissy:2x7-10', 'bulgarian:2x7-10 each leg', 'seated-ham-curl:2x7-10', 'hack-calf:2x7-10', 'cable-curl:2x7-10', 'rope-pushdown:2x7-10', 'cable-crunch:3x10-15']);
+    expect(fmt(4)).toEqual(['leg-press-heels:2x7-10', 'lateral-raise:5x7-10', 'leg-extension:2x7-10', 'deficit-rdl:2x7-10', 'ghr-back-ext:2x7-10', 'db-stretch-fly:2x7-10', 'cable-front-raise:2x7-10', 'oh-tri-ext:2x7-10', 'cable-curl:2x7-10', 'hanging-leg-raise:3x10-15 (ab wheel 8-12)']);
     expect(Object.keys(SPLIT_PLANS)).toHaveLength(4);
   });
 });

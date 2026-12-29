@@ -26,7 +26,7 @@ await page.route(/openfoodfacts\.org\/api/, (r) => r.fulfill({ status: 200, cont
 await page.goto(BASE); await page.waitForSelector('.tabbar');
 const tabs = await page.locator('.tab').allInnerTexts();
 check('3 tabs: Log, Lift, Progress', tabs.map((t) => t.trim()).join(',') === 'Log,Lift,Progress', tabs.join(','));
-check('log: remaining bar (cal, protein, carbs, fat)', /Remaining today[\s\S]*cal[\s\S]*protein[\s\S]*carbs[\s\S]*fat/.test(await text('[data-testid=remaining]')));
+check('log: rings (cal, protein, carbs, fat)', /cal left[\s\S]*protein left[\s\S]*carbs left[\s\S]*fat left/.test(await text('[data-testid=remaining]')));
 await go('/log/add?meal=lunch');
 check('no streaks, checkmarks, coach or receipts', !/streak|Scan receipt|Coach|of 5/i.test(await page.locator('body').innerText()));
 await shot('1-diary');
@@ -42,12 +42,12 @@ await page.waitForSelector('.sheet');
 check('food sheet: amount + macros + Add', /Add to Lunch/.test(await text('.sheet')));
 await page.click('.sheet button:has-text("Add to Lunch")'); await page.waitForTimeout(600);
 check('logged to lunch, back on diary', /Chipotle|Chicken/.test(await text('#meal-lunch')));
-await page.waitForFunction(() => document.body.innerText.includes('Remaining'));
+await page.waitForSelector('[data-testid=remaining]');
 
 // USDA generic (offline database finishes loading in the background)
-await page.waitForTimeout(4000);
+await page.waitForTimeout(1000);
 await go('/log/add?meal=dinner');
-await page.fill('.search input', 'chicken breast'); await page.waitForTimeout(900);
+await page.fill('.search input', 'chicken breast'); await page.locator('.row-item:has-text("Generic")').first().waitFor({ timeout: 20000 }).catch(() => {});
 check('generic foods (USDA, offline)', (await page.locator('.row-item:has-text("Generic")').count()) > 0);
 
 // restaurants tab
@@ -102,12 +102,11 @@ await shot('3-diary-after');
 
 // Lift
 await page.click('.tab:has-text("Lift")'); await page.waitForTimeout(900);
-check('Lift: today\'s workout + this week + recent', (await page.locator('.ex-card').count()) > 5 && /This week/i.test(await page.locator('main').innerText()));
-check('no gym mode, rest timers or readiness pop-ups', !/Start workout|Gym mode|Rest 2|readiness/i.test(await page.locator('main').innerText()));
-const first = page.locator('.ex-card').first();
-await first.locator('input').nth(0).fill('100'); await first.locator('input').nth(1).fill('10');
-await first.locator('button.check').first().click(); await page.waitForTimeout(400);
-check('set logged, no pop-ups', (await page.locator('.sheet').count()) === 0 && (await page.locator('.rest-float').count()) === 0);
+check('Lift: today\'s workout + this week + recent', (await page.locator('.ex-card').count()) === 1 && (await page.locator('[data-testid=exercise-list] .row-item').count()) > 5 && /This week/i.test(await page.locator('main').innerText()));
+check('no readiness pop-ups', !/readiness/i.test(await page.locator('main').innerText()) && (await page.locator('.sheet').count()) === 0);
+await page.fill('.ex-card [aria-label=lb]', '100'); await page.fill('.ex-card [aria-label=reps]', '10');
+await page.click('.set-done'); await page.waitForTimeout(400);
+check('set logged, rest ring starts, no pop-ups', /100 x 10/.test(await text('.ex-card .sets')) && (await page.locator('.sheet').count()) === 0 && (await page.locator('[data-testid=rest]').count()) === 1);
 await page.click('button:has-text("Add exercise")');
 await page.fill('.sheet .search input', 'hammer'); await page.waitForTimeout(300);
 const ex = await page.locator('.sheet .row-item').allInnerTexts();
@@ -119,13 +118,12 @@ await shot('4-lift');
 
 // Progress
 await page.click('.tab:has-text("Progress")'); await page.waitForTimeout(600);
-await page.click('[data-testid=log-bodycomp]');
-await page.fill('input[aria-label=Weight]', '186'); await page.fill('input[aria-label="Body fat"]', '15');
-await page.click('.sheet .chip:has-text("Bod Pod")'); await page.click('.sheet button:has-text("Save")'); await page.waitForTimeout(500);
-const bc = await text('[data-testid=bodycomp]');
-check('Bod Pod style: BF%, lean, fat, RMR', /15\.0/.test(bc) && /158\.1/.test(bc) && /27\.9/.test(bc) && /RMR/.test(bc), bc.replace(/\n/g, ' '));
-await page.click('.group-h button:has-text("Edit")'); await page.fill('.sheet label:has-text("Goal body fat") input', '12'); await page.click('.sheet button:has-text("Done")'); await page.waitForTimeout(300);
-check('goal: % to go + weight at goal', /3\.0% to go/.test(await page.locator('main').innerText()) && /about 180 lb/.test(await page.locator('main').innerText()));
+await page.fill('[aria-label="Today\'s weight"]', '186'); await page.click('[data-testid=save-weight]'); await page.waitForTimeout(500);
+check('weigh-in saves', /186\.0/.test(await text('[data-testid=weight-card]')));
+check('no body-fat number on the Body screen', !/body fat|%/i.test((await page.locator('main').innerText()).replace(/Bod Pod and DEXA tests/, '')));
+await page.click('[data-testid=tests] summary'); await page.click('[data-testid=add-test]');
+await page.fill('input[aria-label="Test weight"]', '186'); await page.fill('input[aria-label="Body fat"]', '15'); await page.click('.sheet .btn.primary'); await page.waitForTimeout(500);
+check('a real Bod Pod test can still be saved', /15\.0%/.test(await text('[data-testid=tests]')) && /158 lb lean/.test(await text('[data-testid=tests]')));
 await shot('5-progress');
 
 // Settings

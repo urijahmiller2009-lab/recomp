@@ -9,7 +9,9 @@ import { onLocalChange } from './track';
 import { clearWhoopCache } from '../whoop';
 
 export type SyncState = 'signedOut' | 'synced' | 'syncing' | 'offline' | 'error';
-export interface SyncStatus { state: SyncState; email?: string; lastSync?: number; error?: string; progress?: { pct: number; label: string } }
+export interface SyncStatus { state: SyncState; email?: string; lastSync?: number; error?: string; progress?: { pct: number; label: string };
+  /** false until we know whether someone is signed in on this device */
+  ready?: boolean }
 
 let status: SyncStatus = { state: 'signedOut' };
 const subs = new Set<(s: SyncStatus) => void>();
@@ -107,6 +109,7 @@ export async function initSync() {
     if (was !== s.user.id) { core = null; startLive(); run('both'); }
   });
   if (session) { set({ state: navigator.onLine ? 'syncing' : 'offline', email: session.user.email ?? undefined }); startLive(); run('both'); }
+  set({ ready: true });
   addEventListener('online', () => run('both'));
   addEventListener('offline', () => session && set({ state: 'offline' }));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') run('both'); });

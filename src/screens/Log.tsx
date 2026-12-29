@@ -12,7 +12,10 @@ import { Icon } from '../components/Icon';
 import { NumInput, Sheet } from '../components/ui';
 import { TopBar, DateNav, useSwipe } from '../components/nav';
 import { WhoopCard } from '../components/WhoopCard';
-import Counter from '../components/reactbits/Counter';
+import { Rings } from '../components/Rings';
+import { SwipeRow } from '../components/SwipeRow';
+import { QUICK_FAVS, again, quickFoods, quickKey } from '../lib/quick';
+import { PlanNotice, PlanSheet } from '../components/PlanSheet';
 import { useToday, useCtx, usePlans, useEngine, targetsFor, useOnline, act } from '../lib/hooks';
 import { addDays } from '../lib/dates';
 import { sumMacros, kcalFrom } from '../lib/macros';
@@ -49,11 +52,12 @@ function LogScreen({ date }: { date?: string }) {
   const water = useLiveQuery(() => db.waterLog.where('date').equals(d).toArray(), [d]) ?? [];
   const [open, setOpen] = useState<Meal | null>(d === today ? mealForTime() : null);
   const [edit, setEdit] = useState<DiaryEntry | null>(null);
+  const [why, setWhy] = useState(false);
   const setDate = (x: string) => nav(x === today ? '/log' : `/log?date=${x}`, true);
   const swipe = useSwipe(() => setDate(addDays(d, 1)), () => setDate(addDays(d, -1)));
   useEffect(() => { usdaReady().then((ok) => { if (!ok) ((window as any).requestIdleCallback ?? setTimeout)(() => loadUsda(() => {})); }); }, []);
   useEffect(() => { db.savedDishes.get(PB_POWDER.key).then((x) => { if (!x) db.savedDishes.put(PB_POWDER); }); }, []);
-  if (!ctx || !plans || !entries) return <TopBar title="Log" />; // wait for the entries, so the numbers don't roll on open
+  if (!ctx || !plans || !entries || !engine) return <TopBar title="Log" />; // wait for the entries, so the numbers don't roll on open
   const t = targetsFor(ctx.settings, plans[d], engine);
   const eaten = sumMacros(entries);
   const left: Macros = { kcal: t.kcal - eaten.kcal, p: t.p - eaten.p, c: t.c - eaten.c, f: t.f - eaten.f };
@@ -64,7 +68,9 @@ function LogScreen({ date }: { date?: string }) {
         <TopBar title="Log" />
         <DateNav date={d} today={today} onChange={setDate} />
       </div>
-      <RemainingBar left={left} />
+      <Rings eaten={eaten} target={t} plan={engine.plan} date={d} today={today} onWhy={() => setWhy(true)} />
+      {d === today && <PlanNotice today={today} />}
+      <QuickAdd date={d} today={today} meal={open ?? mealForTime()} />
       {d === today && <WhoopCard today={today} />}
       {MEALS.map((m) => (
         <Slot key={m} meal={m} date={d} entries={entries.filter((e) => e.meal === m)} open={open === m}
@@ -72,23 +78,25 @@ function LogScreen({ date }: { date?: string }) {
       ))}
       <WaterRow date={d} entries={water} goal={waterGoal} />
       <EntrySheet entry={edit} onClose={() => setEdit(null)} />
+      <PlanSheet open={why} today={today} onClose={() => setWhy(false)} />
     </div>
   );
 }
 
-const PLAIN = { useGrouping: false };
-/** Digits roll only when a number changes (after logging a meal or changing the day). */
-function RemainingBar({ left }: { left: Macros }) {
-  const cell = (label: string, v: number, unit: string, color: string) => (
-    <div><b style={{ color: v < 0 ? 'var(--bad)' : color }}><Counter value={r0(Math.abs(v))} suffix={unit} format={PLAIN} fontSize="inherit" intro={false} motionBlur={false} duration={0.5} stagger={0.02} /></b><span>{label}{v < 0 ? ' over' : ''}</span></div>
-  );
+// ---------------- quick-add: one tap logs a food you had before, at the same portion ----------------
+function QuickAdd({ date, today, meal }: { date: string; today: string; meal: Meal }) {
+  const xs = useLiveQuery(async () => quickFoods(await db.diary.where('date').between(addDays(today, -45), today, true, true).toArray(), await getKV<string[]>(QUICK_FAVS, []), meal, today), [today, meal]);
+  const favs = useLiveQuery(() => getKV<string[]>(QUICK_FAVS, []), []) ?? [];
+  if (!xs?.length) return null;
   return (
-    <div className="summary remain" data-testid="remaining">
-      <div className="small muted">Remaining today</div>
-      <div className="eq num">
-        {cell('cal', left.kcal, '', 'var(--good)')}{cell('protein', left.p, 'g', 'var(--protein)')}{cell('carbs', left.c, 'g', 'var(--carbs)')}{cell('fat', left.f, 'g', 'var(--fat)')}
-      </div>
-    </div>
+    <section className="quick" data-testid="quick-add">
+      <div className="small muted">Quick add to {MEAL_LABEL[meal].toLowerCase()}</div>
+      <div className="pill-nav">{xs.map((e) => (
+        <button key={quickKey(e.name)} className="quick-chip" aria-label={`Log ${e.name}, ${r0(e.macros.kcal)} calories, to ${MEAL_LABEL[meal].toLowerCase()}`}
+          onClick={() => act(`Logged ${e.name} to ${MEAL_LABEL[meal].toLowerCase()}`, () => db.diary.add(again(e, date, meal)))}>
+          {favs.includes(quickKey(e.name)) && <Icon name="star" size={14} />}<span className="ellip">{e.name}</span><span className="muted num">{r0(e.macros.kcal)}</span>
+        </button>))}</div>
+    </section>
   );
 }
 
@@ -96,24 +104,24 @@ function RemainingBar({ left }: { left: Macros }) {
 function Slot({ meal, date, entries, open, onToggle, onEdit, left }: { meal: Meal; date: string; entries: DiaryEntry[]; open: boolean; onToggle: () => void; onEdit: (e: DiaryEntry) => void; left: Macros }) {
   const tot = sumMacros(entries);
   return (
-    <section className="group" id={`meal-${meal}`}>
+    <section className={`group meal ${open || entries.length ? 'full' : ''}`} id={`meal-${meal}`}>
       <button className="slot-h" onClick={onToggle} aria-expanded={open} data-testid={`slot-${meal}`}>
         <span className="b">{MEAL_LABEL[meal]}</span>
         <span className="sub num grow" style={{ textAlign: 'right' }}>{entries.length ? `${r0(tot.kcal)} cal · ${r0(tot.p)} P` : 'Nothing yet'}</span>
         <span className={`chev muted ${open ? 'up' : ''}`}><Icon name="down" size={18} /></span>
       </button>
-      {open && (
+      {(open || entries.length > 0) && (
         <div className="group-body">
           {entries.map((e) => (
-            <button key={e.id} className="row-item" onClick={() => onEdit(e)}>
+            <SwipeRow key={e.id} label={e.name} onOpen={() => onEdit(e)} onDelete={() => act(`Removed ${e.name}`, () => db.diary.delete(e.id!))}>
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="ellip">{e.name}</div>
                 <div className="sub ellip">{(e.amountLabel ?? `${fmtQty(e.servings)} serving${e.servings === 1 ? '' : 's'}`).replace(' (est.)', '')}{e.amountLabel?.includes('(est.)') && <span className="chip warn est">est.</span>}</div>
               </div>
               <div className="num right">{r0(e.macros.kcal)}<div className="sub" style={{ color: 'var(--protein)' }}>{r0(e.macros.p)}g P</div></div>
-            </button>
+            </SwipeRow>
           ))}
-          <LogBox meal={meal} date={date} left={left} />
+          {open && <LogBox meal={meal} date={date} left={left} />}
         </div>
       )}
     </section>

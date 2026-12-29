@@ -12,6 +12,7 @@ import { TopBar, DateNav, useSwipe } from '../components/nav';
 import { useToday, useCtx, usePlans, useEngine, targetsFor, useOnline, act, useHasCamera } from '../lib/hooks';
 import { addDays } from '../lib/dates';
 import { sumMacros, scaleMacros, kcalFrom } from '../lib/macros';
+import { QUICK_FAVS, quickKey } from '../lib/quick';
 import { logFood, quickAdd, fmtServ, amountLabel } from '../lib/food';
 import { unitOf, fmtAmount } from '../lib/parse';
 import { searchUsda, usdaToFood, searchOFF, searchUsdaBranded, loadUsda, usdaReady } from '../lib/fooddb';
@@ -55,9 +56,11 @@ export function EntrySheet({ entry, onClose }: { entry: DiaryEntry | null; onClo
   const [serv, setServ] = useState<number | ''>(1);
   const [meal, setMeal] = useState<Meal>('snack');
   useEffect(() => { if (entry) { setServ(entry.servings); setMeal(entry.meal); } }, [entry]);
+  const favs = useLiveQuery(() => getKV<string[]>(QUICK_FAVS, []), []) ?? [];
   if (!entry) return null;
   const per = scaleMacros(entry.macros, 1 / (entry.servings || 1));
   const n = +serv || entry.servings;
+  const key = quickKey(entry.name), fav = favs.includes(key);
   return (
     <Sheet open onClose={onClose} title={entry.name}>
       <div className="col">
@@ -68,6 +71,7 @@ export function EntrySheet({ entry, onClose }: { entry: DiaryEntry | null; onClo
           const label = entry.foodId ? await db.foods.get(entry.foodId).then((f) => (f ? amountLabel(f, n) : entry.amountLabel)) : relabel(entry.amountLabel, n);
           await act(`Updated ${entry.name}`, () => db.diary.update(entry.id!, { servings: n, meal, macros: entry.quick ? entry.macros : scaleMacros(per, n), amountLabel: label })); onClose();
         }}>Save</button>
+        <button className="btn" aria-pressed={fav} onClick={() => setKV(QUICK_FAVS, fav ? favs.filter((x) => x !== key) : [...favs, key])}><Icon name="star" size={18} />{fav ? 'Remove from favorites' : 'Add to favorites'}</button>
         <button className="btn ghost danger" onClick={async () => { onClose(); await act(`Removed ${entry.name}`, () => db.diary.delete(entry.id!)); }}><Icon name="trash" size={18} />Remove</button>
       </div>
     </Sheet>

@@ -1,5 +1,5 @@
 // WHOOP card on the Log tab: recovery, sleep, strain, HRV and resting HR. Tap for the 14-day trend.
-// Read-only: the whoop_ tables are filled by the server, and this never changes targets or lifts.
+// Read-only: the whoop_ tables are filled by the server. The calorie goal reads the same rows (lib/calorieGoal.ts).
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { Sheet } from './ui';
@@ -7,8 +7,9 @@ import SpotlightCard from './reactbits/SpotlightCard';
 import { nav } from '../lib/router';
 import { useOnline } from '../lib/hooks';
 import { fmtDow, fmtShort } from '../lib/dates';
-import { supabase, useSyncStatus } from '../lib/sync';
-import { WHOOP_COLS, dayToShow, fmtSleep, readWhoopCache, recoveryColor, trend, writeWhoopCache, type WhoopCache, type WhoopDay } from '../lib/whoop';
+import { useSyncStatus } from '../lib/sync';
+import { loadWhoop } from '../lib/plan';
+import { dayToShow, fmtSleep, readWhoopCache, recoveryColor, trend, type WhoopCache } from '../lib/whoop';
 
 /** Saved copy right away, then fresh rows on open, on sign-in, when back online and when the app is reopened. */
 function useWhoop(today: string) {
@@ -21,13 +22,10 @@ function useWhoop(today: string) {
     if (!online) return;
     let on = true;
     const load = async () => {
-      // newest 40 rows: enough for 14 days, plus a fallback day if the band was off for a while
-      const r = await supabase().from('whoop_daily').select(WHOOP_COLS).order('day', { ascending: false }).order('cycle_id', { ascending: false }).limit(40);
+      const c = await loadWhoop();
       if (!on) return;
-      setFailed(!!r.error);
-      if (r.error) return;
-      const c = { at: Date.now(), rows: r.data as unknown as WhoopDay[] };
-      writeWhoopCache(c); setData(c);
+      setFailed(!c);
+      if (c) setData(c);
     };
     const visible = () => { if (document.visibilityState === 'visible') load(); };
     load();

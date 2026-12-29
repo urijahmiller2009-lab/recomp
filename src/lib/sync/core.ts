@@ -17,6 +17,8 @@ export interface Remote {
 }
 
 const DEVICE_SETTINGS = ['id', 'apiKey', 'usdaApiKey', 'lastTab', 'lastOpenDate', 'lastExport', 'mAt', 'dirty'];
+/** Progress photos never leave the device. There is no switch for this on purpose. */
+const SYNC_PHOTOS: boolean = false;
 const GOAL_SETTINGS = ['heightIn', 'goalWeightLo', 'goalWeightHi', 'waistTarget', 'ratioTarget'];
 const PULL_ORDER = ['fit_foods', 'fit_exercises', 'fit_food_log', 'fit_meal_ratings', 'fit_saved_meals', 'fit_grocery_items', 'fit_water_log', 'fit_events', 'fit_plan_overrides',
   'fit_prs', 'fit_templates', 'fit_macro_changes', 'fit_coach_messages', 'fit_checkins', 'fit_targets', 'fit_maxes', 'fit_max_history', 'fit_supplement_log', 'fit_meal_plans',
@@ -225,7 +227,7 @@ export class SyncCore {
     }
     // current targets, for anything else that reads fit_macro_targets (push only)
     const day = new Date(); const d = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-    const kcal = Math.round((s.maintenanceOverride ?? s.maintenanceStart) + (s.calorieAdjust ?? 0));
+    const kcal = kvOut.caloriePlan?.kcal ?? Math.round((s.maintenanceOverride ?? s.maintenanceStart) + (s.calorieAdjust ?? 0));
     await this.remote.upsert('fit_macro_targets', [{ ...this.base(c, await natId(c, `macro:${d}`), mAt), effective_date: d, calories: kcal, protein_g: s.proteinTarget, fat_g: s.fatTarget, carbs_g: Math.max(0, Math.round((kcal - s.proteinTarget * 4 - s.fatTarget * 9) / 4)) }]);
     await this.clearDirty('settings', [s], () => ({ _suppIds: supps ? supps.map((x) => x.id) : s._suppIds }));
     await this.clearDirty('kv', kv.filter((k) => k.dirty));
@@ -234,8 +236,7 @@ export class SyncCore {
   }
 
   async pushPhotos(c: Ctx) {
-    const s = await this.t('settings').get('main');
-    if (!s?.syncPhotos || !this.remote.uploadPhoto) return 0;
+    if (!SYNC_PHOTOS || !this.remote.uploadPhoto) return 0;
     const rows = await this.dirty('photos');
     for (const p of rows) {
       const path = `${c.user}/${p.uid}.jpg`;
@@ -253,10 +254,9 @@ export class SyncCore {
 
   async pull(): Promise<number> {
     const cur = this.cursors();
-    const s = await this.t('settings').get('main');
     const got: Record<string, any[]> = {};
     for (const table of PULL_ORDER) {
-      if (table === 'fit_photos' && !s?.syncPhotos) continue;
+      if (table === 'fit_photos' && !SYNC_PHOTOS) continue;
       let rows: any[];
       try { rows = await this.remote.since(table, cur[table] ?? '1970-01-01T00:00:00Z'); }
       catch (e) { if (OPTIONAL.has(table)) { got[table] = []; continue; } throw e; }
