@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { Sheet } from './ui';
+import SpotlightCard from './reactbits/SpotlightCard';
 import { nav } from '../lib/router';
 import { useOnline } from '../lib/hooks';
 import { fmtDow, fmtShort } from '../lib/dates';
@@ -52,6 +53,8 @@ export function WhoopCard({ today }: { today: string }) {
   const cell = (label: string, v: string) => <div><b>{v}</b><span>{label}</span></div>;
   return (
     <>
+      {/* a soft glow in the recovery color follows the cursor, or a finger while it is down */}
+      <SpotlightCard className="whoop-card" spotlightColor={recoveryColor(day.recovery_score!)} proximity={0} spotlightSize={220} intensity={0.16}>
       <button className="whoop" onClick={() => setOpen(true)} data-testid="whoop" aria-label="WHOOP, open 14-day trend">
         <div className="row between small muted">
           <span>WHOOP{isToday ? '' : <> · <span className="whoop-old">Latest: {fmtDow(day.day)}, {fmtShort(day.day)}</span></>}</span>
@@ -65,6 +68,7 @@ export function WhoopCard({ today }: { today: string }) {
           {cell('resting HR', r0(day.resting_hr))}
         </div>
       </button>
+      </SpotlightCard>
       <Sheet open={open} onClose={() => setOpen(false)} title="WHOOP, last 14 days">
         <TrendBars title="Recovery" unit="%" rows={trend(data.rows, today).map((t) => ({ day: t.day, v: t.row?.recovery_score ?? null }))} max={100} color={recoveryColor} fmt={(n) => String(Math.round(n))} />
         <TrendBars title="Strain" unit=" of 21" rows={trend(data.rows, today).map((t) => ({ day: t.day, v: t.row?.strain ?? null }))} max={21} color={() => 'var(--carbs)'} fmt={(n) => n.toFixed(1)} />

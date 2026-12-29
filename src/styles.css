@@ -298,7 +298,10 @@ button.row-item:active { background: rgba(255,255,255,0.05); }
 .sheet .draft .grid4 .input { min-height: 38px; }
 
 /* WHOOP card (Log tab) */
-.whoop { display: block; width: 100%; background: var(--card); border: 0; border-radius: 12px; padding: 10px 14px; margin-bottom: 18px; color: var(--text); text-align: left; }
+.spotlight-card.whoop-card { padding: 0; border-radius: 12px; margin-bottom: 18px; background: var(--card); box-shadow: none; }
+.whoop-card .spotlight-card__border { background: var(--border); }
+.whoop { display: block; width: 100%; background: none; border: 0; border-radius: 12px; padding: 10px 14px; color: var(--text); text-align: left; }
+.whoop:focus-visible { outline-offset: -2px; }
 .whoop .eq { margin-top: 4px; }
 .whoop .eq b { font-size: 19px; white-space: nowrap; }
 .whoop-old { color: var(--warn); }
