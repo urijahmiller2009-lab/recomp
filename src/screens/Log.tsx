@@ -13,6 +13,8 @@ import { NumInput, Sheet } from '../components/ui';
 import { TopBar, DateNav, useSwipe } from '../components/nav';
 import { WhoopCard } from '../components/WhoopCard';
 import { Rings } from '../components/Rings';
+import { SwipeRow } from '../components/SwipeRow';
+import { QUICK_FAVS, again, quickFoods, quickKey } from '../lib/quick';
 import { PlanNotice, PlanSheet } from '../components/PlanSheet';
 import { useToday, useCtx, usePlans, useEngine, targetsFor, useOnline, act } from '../lib/hooks';
 import { addDays } from '../lib/dates';
@@ -68,6 +70,7 @@ function LogScreen({ date }: { date?: string }) {
       </div>
       <Rings eaten={eaten} target={t} plan={engine.plan} date={d} today={today} onWhy={() => setWhy(true)} />
       {d === today && <PlanNotice today={today} />}
+      <QuickAdd date={d} today={today} meal={open ?? mealForTime()} />
       {d === today && <WhoopCard today={today} />}
       {MEALS.map((m) => (
         <Slot key={m} meal={m} date={d} entries={entries.filter((e) => e.meal === m)} open={open === m}
@@ -80,28 +83,45 @@ function LogScreen({ date }: { date?: string }) {
   );
 }
 
+// ---------------- quick-add: one tap logs a food you had before, at the same portion ----------------
+function QuickAdd({ date, today, meal }: { date: string; today: string; meal: Meal }) {
+  const xs = useLiveQuery(async () => quickFoods(await db.diary.where('date').between(addDays(today, -45), today, true, true).toArray(), await getKV<string[]>(QUICK_FAVS, []), meal, today), [today, meal]);
+  const favs = useLiveQuery(() => getKV<string[]>(QUICK_FAVS, []), []) ?? [];
+  if (!xs?.length) return null;
+  return (
+    <section className="quick" data-testid="quick-add">
+      <div className="small muted">Quick add to {MEAL_LABEL[meal].toLowerCase()}</div>
+      <div className="pill-nav">{xs.map((e) => (
+        <button key={quickKey(e.name)} className="quick-chip" aria-label={`Log ${e.name}, ${r0(e.macros.kcal)} calories, to ${MEAL_LABEL[meal].toLowerCase()}`}
+          onClick={() => act(`Logged ${e.name} to ${MEAL_LABEL[meal].toLowerCase()}`, () => db.diary.add(again(e, date, meal)))}>
+          {favs.includes(quickKey(e.name)) && <Icon name="star" size={14} />}<span className="ellip">{e.name}</span><span className="muted num">{r0(e.macros.kcal)}</span>
+        </button>))}</div>
+    </section>
+  );
+}
+
 // ---------------- one meal slot ----------------
 function Slot({ meal, date, entries, open, onToggle, onEdit, left }: { meal: Meal; date: string; entries: DiaryEntry[]; open: boolean; onToggle: () => void; onEdit: (e: DiaryEntry) => void; left: Macros }) {
   const tot = sumMacros(entries);
   return (
-    <section className="group" id={`meal-${meal}`}>
+    <section className={`group meal ${open || entries.length ? 'full' : ''}`} id={`meal-${meal}`}>
       <button className="slot-h" onClick={onToggle} aria-expanded={open} data-testid={`slot-${meal}`}>
         <span className="b">{MEAL_LABEL[meal]}</span>
         <span className="sub num grow" style={{ textAlign: 'right' }}>{entries.length ? `${r0(tot.kcal)} cal · ${r0(tot.p)} P` : 'Nothing yet'}</span>
         <span className={`chev muted ${open ? 'up' : ''}`}><Icon name="down" size={18} /></span>
       </button>
-      {open && (
+      {(open || entries.length > 0) && (
         <div className="group-body">
           {entries.map((e) => (
-            <button key={e.id} className="row-item" onClick={() => onEdit(e)}>
+            <SwipeRow key={e.id} label={e.name} onOpen={() => onEdit(e)} onDelete={() => act(`Removed ${e.name}`, () => db.diary.delete(e.id!))}>
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="ellip">{e.name}</div>
                 <div className="sub ellip">{(e.amountLabel ?? `${fmtQty(e.servings)} serving${e.servings === 1 ? '' : 's'}`).replace(' (est.)', '')}{e.amountLabel?.includes('(est.)') && <span className="chip warn est">est.</span>}</div>
               </div>
               <div className="num right">{r0(e.macros.kcal)}<div className="sub" style={{ color: 'var(--protein)' }}>{r0(e.macros.p)}g P</div></div>
-            </button>
+            </SwipeRow>
           ))}
-          <LogBox meal={meal} date={date} left={left} />
+          {open && <LogBox meal={meal} date={date} left={left} />}
         </div>
       )}
     </section>

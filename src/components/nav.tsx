@@ -47,7 +47,7 @@ export function useSwipe(onLeft: () => void, onRight: () => void) {
       const t = e.changedTouches[0]; const dx = t.clientX - start.current.x, dy = t.clientY - start.current.y;
       start.current = null;
       const tgt = e.target as HTMLElement;
-      if (tgt.closest('input, textarea, .toptabs, .pill-nav')) return;
+      if (tgt.closest('input, textarea, .toptabs, .pill-nav, [data-swiped]')) return;
       if (Math.abs(dx) > 80 && Math.abs(dx) > Math.abs(dy) * 1.8) (dx < 0 ? onLeft : onRight)();
     },
   };

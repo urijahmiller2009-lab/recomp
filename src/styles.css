@@ -308,6 +308,21 @@ button.row-item:active { background: rgba(255,255,255,0.05); }
 .slot-h .chev { display: inline-flex; transition: transform .15s; }
 .slot-h .chev.up { transform: rotate(180deg); }
 .slot-h[aria-expanded="true"] + .group-body { border-radius: 0 0 12px 12px; }
+.group.meal { margin-bottom: 8px; }
+.group.meal.full { margin-bottom: 16px; }
+.group.meal.full .slot-h { border-radius: 12px 12px 0 0; margin-bottom: 0; border-bottom: 0.5px solid var(--border); }
+.group.meal.full .group-body { border-radius: 0 0 12px 12px; }
+.quick { margin-bottom: 12px; }
+.quick .pill-nav { margin: 6px -16px 0; padding: 0 16px 4px; }
+.quick-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; max-width: 230px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; }
+.quick-chip:active { background: var(--card2); }
+.quick-chip svg { color: var(--fat); flex: none; }
+.swipe-row { position: relative; overflow: hidden; touch-action: pan-y; }
+.swipe-row > .row-item { position: relative; background: var(--card); transition: transform .22s cubic-bezier(.22,1,.36,1); }
+.swipe-acts { position: absolute; inset: 0 0 0 auto; display: flex; }
+.swipe-acts button { width: 72px; border: 0; background: var(--card2); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; font-weight: 600; }
+.swipe-acts .del { background: #7A2F33; }
+@media (prefers-reduced-motion: reduce) { .swipe-row > .row-item { transition: none; } }
 .logbox { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
 .logbox textarea.input { min-height: 58px; font-size: 16px; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
