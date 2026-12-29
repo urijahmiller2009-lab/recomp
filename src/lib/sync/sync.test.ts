@@ -175,4 +175,25 @@ describe('sync', () => {
     await phone.sync.push(); await computer.sync.pull();
     expect(await computer.db.waterLog.count()).toBe(0);
   });
+
+  it('supplement checks: on, off and on again reach the other device, also when done offline', async () => {
+    const phone = await device(server), computer = await device(server);
+    await phone.sync.firstSync(async () => '{}'); await computer.sync.firstSync(async () => '{}');
+    const key = '2026-12-01:magnesium', put = () => phone.db.suppLog.put({ key, date: '2026-12-01', itemId: 'magnesium', takenAt: Date.now() });
+    const send = async () => { await phone.sync.push(); await computer.sync.pull(); return computer.db.suppLog.count(); };
+    await put(); expect(await send()).toBe(1);
+    await wait(3); await phone.db.suppLog.delete(key); await wait(3); expect(await send()).toBe(0);
+    await put(); expect(await send()).toBe(1);
+    await wait(3); await phone.db.suppLog.delete(key); await wait(3); await put(); await wait(3); // off and on before the next sync
+    expect(await send()).toBe(1); await phone.sync.pull();
+    expect(await phone.db.suppLog.count()).toBe(1);
+    expect(server.t('fit_supplement_log').size).toBe(1);
+  });
+
+  it('a supplement list saved in the account replaces the built-in one', async () => {
+    const phone = await device(server); await phone.sync.firstSync(async () => '{}');
+    await server.remote('user-1').upsert('fit_supplements', [{ id: 'a', item_key: 'magnesium', name: 'Magnesium', kind: 'supp', when_taken: 'daily', note: null, dose: '145 mg', active: true, position: 0, deleted_at: null, modified_at: new Date().toISOString() }]);
+    await phone.sync.pull();
+    expect((await phone.db.kv.get('supps'))?.value).toEqual([{ id: 'magnesium', name: 'Magnesium', kind: 'supp', when: 'daily', note: undefined, dose: '145 mg', on: true }]);
+  });
 });
