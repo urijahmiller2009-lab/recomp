@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useRoute, nav } from './lib/router';
 import { Icon } from './components/Icon';
+import GooeyNav from './components/reactbits/GooeyNav';
 import { UpdateBanner } from './components/UpdateBanner';
 import { useToast, useToday } from './lib/hooks';
 // each tab loads only when it's opened
@@ -21,6 +22,7 @@ const TABS = [
   { id: 'progress', label: 'Progress', icon: 'goal' },
 ];
 const TAB_IDS = TABS.map((t) => t.id);
+const NAV_ITEMS = TABS.map((t) => ({ label: t.label, icon: <Icon name={t.icon} size={25} /> }));
 const store = { get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
 /** Remove ?date= so every tab lands on today. */
@@ -90,15 +92,10 @@ export function App() {
       <UpdateBanner />
       {IN_MAC_APP && <DesktopBridge />}
       <main className="app"><Suspense fallback={null}>{screen}</Suspense></main>
-      <nav className="tabbar">
-        <div className="tabbar-inner">
-          {TABS.map((t) => (
-            <button key={t.id} className={`tab ${top === t.id ? 'on' : ''}`} onClick={() => nav('/' + t.id)} aria-current={top === t.id}>
-              <Icon name={t.icon} size={25} />{t.label}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <div className="tabbar">
+        <GooeyNav className="tabbar-inner" linkClassName="tab" items={NAV_ITEMS} activeIndex={TAB_IDS.indexOf(top)} onChange={(i) => nav('/' + TAB_IDS[i])}
+          frame={false} color="#38291F" activeTextColor="var(--accent)" animationTime={420} timeVariance={160} particleCount={9} spread={20} wobble={0.35} hoverEffect={false} />
+      </div>
       {msg && <div className="toast" role="status"><span>{msg.text}</span>{msg.action && <button className="undo" onClick={() => { msg.action!.run(); closeToast(); }}>{msg.action.label}</button>}</div>}
     </>
   );

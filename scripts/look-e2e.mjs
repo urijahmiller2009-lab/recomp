@@ -32,12 +32,43 @@ async function run(name, opts) {
   await page.click('[aria-label="Next day"]'); await page.waitForTimeout(1200);
   const c = await shown(page); check(`${name}: digits right after changing the day`, c.join() === (await spoken(page)).join(), c.join(' '));
   await page.click('.datenav .label'); await page.waitForTimeout(800);
+  // tab bar: every tab opens with one tap, right away; tapping the open tab goes back to its first screen
+  const on = () => page.locator('.tab[aria-current=page]').allInnerTexts().then((x) => x.join().trim());
+  const pill = () => page.evaluate(() => { const o = document.querySelector('.gooey-nav__list--active'); return o.style.clipPath.length > 20; });
+  for (const t of ['Lift', 'Progress', 'Log']) {
+    await page.click(`.tab:has-text("${t}")`); await page.waitForTimeout(60);
+    const h = await page.evaluate(() => location.hash); check(`${name}: ${t} opens on the tap`, h === '#/' + t.toLowerCase() && (await on()) === t, h);
+    if (t === 'Lift') { await page.waitForTimeout(140); await page.screenshot({ path: `${SHOTS}/look-${name}-tabs-moving.png` }); }
+    await page.waitForTimeout(900);
+  }
+  // a slow frame in the middle of the move must not leave a blob behind (settled = one plain pill outline)
+  const settled = () => page.waitForFunction(() => { const p = document.querySelector('.gooey-nav__list--active').style.clipPath; return p.length > 20 && p.split('M').length === 2 && p.includes('A'); }, null, { timeout: 6000 }).then(() => true, () => false);
+  let clean = await settled();
+  for (const t of ['Lift', 'Progress', 'Lift', 'Log']) {
+    await page.click(`.tab:has-text("${t}")`); await page.waitForTimeout(90);
+    await page.evaluate(() => { const end = performance.now() + 700; while (performance.now() < end); });
+    clean = (await settled()) && clean;
+  }
+  check(`${name}: highlight settles even after a slow frame`, clean);
+  check(`${name}: highlight is drawn`, await pill());
+  await page.locator('.tabbar').screenshot({ path: `${SHOTS}/look-${name}-tabbar.png` });
+  await page.goto(BASE + '#/log/add?meal=lunch'); await page.waitForTimeout(400); await page.click('.tab:has-text("Log")'); await page.waitForTimeout(200);
+  check(`${name}: tapping the open tab goes back to its first screen`, (await page.evaluate(() => location.hash)) === '#/log');
+  await page.goto(BASE + '#/settings'); await page.waitForTimeout(400);
+  check(`${name}: Settings highlights no tab`, (await on()) === '' && !(await pill()));
+  await page.click('.tab:has-text("Log")'); await page.waitForTimeout(600); check(`${name}: highlight comes back`, (await on()) === 'Log' && (await pill()));
+  const tall = await page.locator('.tab').evaluateAll((e) => e.map((x) => Math.round(x.getBoundingClientRect().height)));
+  check(`${name}: tabs are at least 44 px`, tall.length === 3 && tall.every((x) => x >= 44), tall.join());
+  await page.evaluate(() => document.querySelector('.gooey-nav__canvas').getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()); await page.waitForTimeout(200);
+  check(`${name}: highlight survives a dropped graphics context`, await page.locator('.gooey-nav__fallback').evaluate((e) => getComputedStyle(e).display === 'block' && e.offsetWidth > 60));
   check(`${name}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   check(`${name}: no page errors`, !errors.length, errors.join(' / '));
   await ctx.close();
 }
-await run('iphone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await run('mac', { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 });
-await run('reduced', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+await Promise.all([
+  run('iphone', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }),
+  run('mac', { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 }),
+  run('reduced', { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, reducedMotion: 'reduce' }),
+]);
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
 await browser.close(); process.exit(failures ? 1 : 0);

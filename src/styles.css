@@ -27,9 +27,13 @@ a { color: var(--accent); }
 
 .app { max-width: 540px; margin: 0 auto; min-height: 100dvh; padding: calc(var(--safe-top) + 12px) 16px calc(var(--safe-bottom) + 96px + var(--dock-h)); }
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: rgba(14,17,22,0.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--border); padding-bottom: var(--safe-bottom); }
-.tabbar-inner { max-width: 540px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); }
-.tab { background: none; border: 0; padding: 8px 0 6px; min-height: 58px; display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
-.tab.on { color: var(--accent); }
+.tabbar { overflow-x: clip; }
+.tabbar .tabbar-inner { display: flex; max-width: 540px; margin: 0 auto; padding: 4px 6px; font-size: 12.5px; --gn-muted: var(--muted) !important; --gn-ink: var(--accent) !important; }
+.tabbar .gooey-nav__stage { flex: 1; }
+.tabbar .gooey-nav__list { flex-wrap: nowrap; gap: 4px; }
+.tabbar .gooey-nav__item { flex: 1 1 0; }
+.tabbar .gooey-nav__link { flex: 1; flex-direction: column; justify-content: center; gap: 2px; min-height: 50px; padding: 4px 0; font-weight: 600; }
+.tabbar .gooey-nav__icon svg { width: 25px; height: 25px; }
 
 .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--r); padding: 16px; margin-bottom: 12px; }
 .card.tight { padding: 10px 12px; }
@@ -166,7 +170,7 @@ pre.code { white-space: pre-wrap; word-break: break-word; background: #0f1319; b
 .menu button:active { background: var(--card); }
 .recipe-icon { width: 54px; height: 54px; border-radius: 14px; background: linear-gradient(135deg, rgba(255,138,61,0.25), rgba(90,169,255,0.18)); display: flex; align-items: center; justify-content: center; color: var(--accent); flex: none; }
 .chip { font-size: 13.5px; }
-@media (orientation: landscape) and (max-height: 500px) { .tab { min-height: 48px; flex-direction: row; justify-content: center; gap: 6px; } }
+@media (orientation: landscape) and (max-height: 500px) { .tabbar .gooey-nav__link { min-height: 44px; flex-direction: row; gap: 6px; } }
 @media print {
   body { background: #fff; color: #000; }
   .tabbar, .no-print, .update-banner, .toast { display: none !important; }
