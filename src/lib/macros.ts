@@ -55,7 +55,13 @@ export function maintenanceOf(s: Settings, tdee: number | null): number {
   return s.maintenanceOverride ?? tdee ?? s.maintenanceStart;
 }
 
-/** Day targets. practice tier = maintenance; everything else = maintenance - 250. */
+/** Targets for a day with a calorie plan: protein and fat stay put, carbs take up every change. */
+export function planTargets(s: Settings, kcal: number, tier: MacroTier, practice: boolean): Targets {
+  const p = s.proteinTarget, f = s.fatTarget;
+  return { kcal, p, f, c: Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4)), tier, maintenance: kcal, guardrail: false, water: practice ? s.waterGoalPractice : s.waterGoal };
+}
+
+/** Days before the calorie plan began. practice tier = maintenance; everything else = maintenance - 250. */
 export function dayTargets(s: Settings, tier: MacroTier, tdee: number | null, guardrail: boolean, practice: boolean): Targets {
   const maint = maintenanceOf(s, tdee) + s.calorieAdjust;
   let kcal = tier === 'practice' ? maint : maint - 250;

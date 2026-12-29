@@ -12,7 +12,8 @@ import { Icon } from '../components/Icon';
 import { NumInput, Sheet } from '../components/ui';
 import { TopBar, DateNav, useSwipe } from '../components/nav';
 import { WhoopCard } from '../components/WhoopCard';
-import Counter from '../components/reactbits/Counter';
+import { Rings } from '../components/Rings';
+import { PlanNotice, PlanSheet } from '../components/PlanSheet';
 import { useToday, useCtx, usePlans, useEngine, targetsFor, useOnline, act } from '../lib/hooks';
 import { addDays } from '../lib/dates';
 import { sumMacros, kcalFrom } from '../lib/macros';
@@ -49,11 +50,12 @@ function LogScreen({ date }: { date?: string }) {
   const water = useLiveQuery(() => db.waterLog.where('date').equals(d).toArray(), [d]) ?? [];
   const [open, setOpen] = useState<Meal | null>(d === today ? mealForTime() : null);
   const [edit, setEdit] = useState<DiaryEntry | null>(null);
+  const [why, setWhy] = useState(false);
   const setDate = (x: string) => nav(x === today ? '/log' : `/log?date=${x}`, true);
   const swipe = useSwipe(() => setDate(addDays(d, 1)), () => setDate(addDays(d, -1)));
   useEffect(() => { usdaReady().then((ok) => { if (!ok) ((window as any).requestIdleCallback ?? setTimeout)(() => loadUsda(() => {})); }); }, []);
   useEffect(() => { db.savedDishes.get(PB_POWDER.key).then((x) => { if (!x) db.savedDishes.put(PB_POWDER); }); }, []);
-  if (!ctx || !plans || !entries) return <TopBar title="Log" />; // wait for the entries, so the numbers don't roll on open
+  if (!ctx || !plans || !entries || !engine) return <TopBar title="Log" />; // wait for the entries, so the numbers don't roll on open
   const t = targetsFor(ctx.settings, plans[d], engine);
   const eaten = sumMacros(entries);
   const left: Macros = { kcal: t.kcal - eaten.kcal, p: t.p - eaten.p, c: t.c - eaten.c, f: t.f - eaten.f };
@@ -64,7 +66,8 @@ function LogScreen({ date }: { date?: string }) {
         <TopBar title="Log" />
         <DateNav date={d} today={today} onChange={setDate} />
       </div>
-      <RemainingBar left={left} />
+      <Rings eaten={eaten} target={t} plan={engine.plan} date={d} today={today} onWhy={() => setWhy(true)} />
+      {d === today && <PlanNotice today={today} />}
       {d === today && <WhoopCard today={today} />}
       {MEALS.map((m) => (
         <Slot key={m} meal={m} date={d} entries={entries.filter((e) => e.meal === m)} open={open === m}
@@ -72,22 +75,7 @@ function LogScreen({ date }: { date?: string }) {
       ))}
       <WaterRow date={d} entries={water} goal={waterGoal} />
       <EntrySheet entry={edit} onClose={() => setEdit(null)} />
-    </div>
-  );
-}
-
-const PLAIN = { useGrouping: false };
-/** Digits roll only when a number changes (after logging a meal or changing the day). */
-function RemainingBar({ left }: { left: Macros }) {
-  const cell = (label: string, v: number, unit: string, color: string) => (
-    <div><b style={{ color: v < 0 ? 'var(--bad)' : color }}><Counter value={r0(Math.abs(v))} suffix={unit} format={PLAIN} fontSize="inherit" intro={false} motionBlur={false} duration={0.5} stagger={0.02} /></b><span>{label}{v < 0 ? ' over' : ''}</span></div>
-  );
-  return (
-    <div className="summary remain" data-testid="remaining">
-      <div className="small muted">Remaining today</div>
-      <div className="eq num">
-        {cell('cal', left.kcal, '', 'var(--good)')}{cell('protein', left.p, 'g', 'var(--protein)')}{cell('carbs', left.c, 'g', 'var(--carbs)')}{cell('fat', left.f, 'g', 'var(--fat)')}
-      </div>
+      <PlanSheet open={why} today={today} onClose={() => setWhy(false)} />
     </div>
   );
 }

@@ -4,7 +4,9 @@ import type { Session, Settings, ISODate, Photo } from '../types';
 import { addDays, fmtLong, weekStart } from './dates';
 import { buildPlans, type Ctx } from './schedule';
 import { sumMacros, rollingAvg } from './macros';
-import { dayTargets, adaptiveTDEE } from './macros';
+import { dayTargets, planTargets, adaptiveTDEE } from './macros';
+import { PLAN_KEY, effectiveMode, goalOn, type PlanState } from './calorieGoal';
+import { MODE_LABEL, PLAN } from '../config/plan';
 import { guardrailStatus, exerciseHistory } from './analysis';
 import { isDisliked, isUltraProcessed } from '../data/foods';
 import { validateAiWeight } from './progression';
@@ -89,7 +91,9 @@ export async function buildContext(today: ISODate): Promise<string> {
   const tdee = adaptiveTDEE(diary, weighIns, today);
   const guard = guardrailStatus(weighIns, sessions, today);
   const tp = plans[today];
-  const t = dayTargets(settings!, tp.tier, tdee, guard.active, tp.practice);
+  const cp = await getKV<PlanState | null>(PLAN_KEY, null);
+  const goal = cp && goalOn(cp, today);
+  const t = goal != null ? planTargets(settings!, goal, tp.tier, tp.practice) : dayTargets(settings!, tp.tier, tdee, guard.active, tp.practice);
   const eaten = sumMacros(diary.filter((e) => e.date === today));
   const ratings = await db.ratings.toArray();
   const keys = [...new Set(ratings.map((r) => r.key))];
@@ -101,10 +105,10 @@ export async function buildContext(today: ISODate): Promise<string> {
   const [allR, fl, supps, favs] = await Promise.all([allRecipes(), foodLookup(), suppItems(), getKV<string[]>('recipeFavs', [])]);
   const recipes = allR.filter((r) => !r.restaurant || favs.includes(r.id));
   const lines = [
-    `Athlete: high-school lacrosse goalie, 6'1", ~185 lb, natural. Goal: body recomp (visible abs + V-taper). Goal weight band 180-195 lb; waist is the main metric (target 31-32 in).`,
+    `Athlete: high-school lacrosse goalie, 6'1", ~185 lb, natural. Goal: body recomp (visible abs + V-taper). Goal weight ${Math.max(PLAN.body.minGoalLb, cp?.goalLb ?? PLAN.body.goalLb)} lb at about ${PLAN.body.paceLbPerWeek} lb a week, never lower; waist is the main metric (target 31-32 in).`,
     `Lifts (1RM): ${(await db.maxes.toArray()).map((m) => `${m.name} ${m.current}`).join(', ')}.`,
     `Today ${fmtLong(today)}: ${tp.restDay ? 'Rest day' : tp.label} (${tp.dayType}${tp.practice ? ', practice' : ''}). Events: ${tp.events.map((e) => e.title).join(', ') || 'none'}.`,
-    `Today targets: ${t.kcal} kcal, ${t.p} g protein, ${t.c} g carbs, ${t.f} g fat (maintenance ${t.maintenance}${guard.active ? ', guardrail active: ' + guard.reason : ''}).`,
+    `Today targets: ${t.kcal} kcal, ${t.p} g protein, ${t.c} g carbs, ${t.f} g fat (${cp ? `${MODE_LABEL[effectiveMode(cp)]} mode, never below ${PLAN.calories.min} kcal` : `maintenance ${t.maintenance}`}).`,
     `Eaten so far: ${Math.round(eaten.kcal)} kcal, ${Math.round(eaten.p)} P, ${Math.round(eaten.c)} C, ${Math.round(eaten.f)} F. Left: ${Math.round(t.kcal - eaten.kcal)} kcal, ${Math.round(t.p - eaten.p)} g protein.`,
     `Dinner is usually Mom's home cooking (~${momDinner.kcal} kcal, ~${momDinner.p} g P).`,
     `Next 7 days: ${dates.slice(1).map((d) => `${d.slice(5)} ${plans[d].label}${plans[d].events.length ? ' [' + plans[d].events.map((e) => e.title).join(', ') + ']' : ''}`).join('; ')}.`,

@@ -3,7 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { today as todayISO, addDays } from './dates';
 import { buildPlans, type Ctx, type DayPlan } from './schedule';
-import { adaptiveTDEE, dayTargets, type Targets } from './macros';
+import { adaptiveTDEE, dayTargets, planTargets, type Targets } from './macros';
+import { PLAN_KEY, goalOn, newPlan, type PlanState } from './calorieGoal';
 import { guardrailStatus } from './analysis';
 import type { Settings } from '../types';
 import { undoable, undoEntry, lastUndoId } from './undo';
@@ -38,21 +39,23 @@ export function usePlans(ctx: Ctx | undefined, dates: string[]): Record<string, 
   return useMemo(() => (ctx ? buildPlans(ctx, dates) : undefined), [ctx, key]);
 }
 
-/** Nutrition engine: TDEE + guardrail, memoized via live query. */
+/** Nutrition engine: the calorie plan, plus the old TDEE + guardrail for days before it began. */
 export function useEngine(today: string) {
   return useLiveQuery(async () => {
     const since = addDays(today, -40);
-    const [diary, weighIns, sessions] = await Promise.all([
-      db.diary.where('date').between(since, today, true, true).toArray(), db.weighIns.toArray(), db.sessions.where('date').aboveOrEqual(addDays(today, -28)).toArray(),
+    const [diary, weighIns, sessions, plan] = await Promise.all([
+      db.diary.where('date').between(since, today, true, true).toArray(), db.weighIns.toArray(), db.sessions.where('date').aboveOrEqual(addDays(today, -28)).toArray(), db.kv.get(PLAN_KEY),
     ]);
     const tdee = adaptiveTDEE(diary, weighIns, today);
     const guard = guardrailStatus(weighIns, sessions, today);
-    return { tdee, guard };
+    return { tdee, guard, plan: (plan?.value as PlanState | undefined) ?? newPlan(today) };
   }, [today]);
 }
 
-export function targetsFor(settings: Settings, plan: DayPlan | undefined, engine: { tdee: number | null; guard: { active: boolean } } | undefined): Targets {
+export function targetsFor(settings: Settings, plan: DayPlan | undefined, engine: { tdee: number | null; guard: { active: boolean }; plan: PlanState } | undefined): Targets {
   const tier = plan?.tier ?? 'base';
+  const kcal = plan && engine ? goalOn(engine.plan, plan.date) : null;
+  if (kcal != null) return planTargets(settings, kcal, tier, !!plan?.practice || tier === 'practice');
   return dayTargets(settings, tier, engine?.tdee ?? null, !!engine?.guard.active, !!plan?.practice || tier === 'practice');
 }
 

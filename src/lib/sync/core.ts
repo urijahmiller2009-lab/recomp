@@ -225,7 +225,7 @@ export class SyncCore {
     }
     // current targets, for anything else that reads fit_macro_targets (push only)
     const day = new Date(); const d = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
-    const kcal = Math.round((s.maintenanceOverride ?? s.maintenanceStart) + (s.calorieAdjust ?? 0));
+    const kcal = kvOut.caloriePlan?.kcal ?? Math.round((s.maintenanceOverride ?? s.maintenanceStart) + (s.calorieAdjust ?? 0));
     await this.remote.upsert('fit_macro_targets', [{ ...this.base(c, await natId(c, `macro:${d}`), mAt), effective_date: d, calories: kcal, protein_g: s.proteinTarget, fat_g: s.fatTarget, carbs_g: Math.max(0, Math.round((kcal - s.proteinTarget * 4 - s.fatTarget * 9) / 4)) }]);
     await this.clearDirty('settings', [s], () => ({ _suppIds: supps ? supps.map((x) => x.id) : s._suppIds }));
     await this.clearDirty('kv', kv.filter((k) => k.dirty));

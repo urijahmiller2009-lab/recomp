@@ -1,5 +1,5 @@
 // WHOOP daily numbers (read-only, from the whoop_daily view): which day to show, the 14-day trend, and the
-// offline copy. Display only: nothing here feeds calorie targets or lifts.
+// offline copy. Recovery is display only; the daily burn also feeds the calorie goal (lib/calorieGoal.ts).
 import { addDays } from './dates';
 
 export const WHOOP_COLS = 'cycle_id,day,recovery_score,resting_hr,hrv_ms,strain,calories_burned,asleep_minutes,sleep_performance_pct,in_progress';

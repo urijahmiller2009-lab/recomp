@@ -11,6 +11,8 @@ export interface PlanState {
   v: 1;
   start: ISODate;
   mode: Mode; modeSince: ISODate;
+  /** Goal weight, if it was changed from the one in config/plan.ts. */
+  goalLb?: number;
   inSeason: boolean;
   manual: number | null;
   /** Daily burn the goal is built on. null until WHOOP has enough days. */
@@ -96,6 +98,14 @@ function stalled(s: PlanState, i: PlanInput): boolean {
 export function newPlan(today: ISODate): PlanState {
   return { v: 1, start: today, mode: 'lean', modeSince: today, inSeason: false, manual: null, base: null, baseSrc: 'start', avg: null, good: 0, fresh: false,
     adj: 0, adjAt: null, adjWhy: '', kcal: C.start, date: today, target: C.start, history: { [today]: C.start }, checkpoints: [], snoozed: {} };
+}
+
+/** The goal for a day: today's, the one that was set back then, or null for days before the plan began. */
+export function goalOn(s: PlanState, date: ISODate): number | null {
+  if (date >= s.date) return s.kcal;
+  if (date < s.start) return null;
+  const d = Object.keys(s.history).filter((x) => x <= date).sort().pop();
+  return d ? s.history[d] : null;
 }
 
 /** Where the goal should end up, before the 100-a-day limit. */
