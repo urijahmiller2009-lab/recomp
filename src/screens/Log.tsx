@@ -12,6 +12,7 @@ import { Icon } from '../components/Icon';
 import { NumInput, Sheet } from '../components/ui';
 import { TopBar, DateNav, useSwipe } from '../components/nav';
 import { WhoopCard } from '../components/WhoopCard';
+import { SuppCheck } from '../components/SuppCheck';
 import { Rings } from '../components/Rings';
 import { SwipeRow } from '../components/SwipeRow';
 import { QUICK_FAVS, again, quickFoods, quickKey } from '../lib/quick';
@@ -77,6 +78,7 @@ function LogScreen({ date }: { date?: string }) {
           onToggle={() => setOpen(open === m ? null : m)} onEdit={setEdit} left={left} />
       ))}
       <WaterRow date={d} entries={water} goal={waterGoal} />
+      {d <= today && <SuppCheck date={d} />}
       <EntrySheet entry={edit} onClose={() => setEdit(null)} />
       <PlanSheet open={why} today={today} onClose={() => setWhy(false)} />
     </div>

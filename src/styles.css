@@ -424,3 +424,8 @@ button.row-item:active { background: rgba(255,255,255,0.05); }
 /* every control is at least 44 px to tap */
 button.chip, .btn.sm, .seg button, .text-btn, .toast .undo { min-height: 44px; }
 .text-btn { min-width: 44px; }
+
+/* daily supplement check-off */
+.supp-box { width: 28px; height: 28px; flex: none; border-radius: 9px; border: 2px solid var(--muted); display: flex; align-items: center; justify-content: center; }
+.supp-box.on { background: var(--good); border-color: var(--good); color: #0b2414; }
+.supp-all { justify-content: center; color: var(--accent); font-weight: 600; font-size: 16px; }

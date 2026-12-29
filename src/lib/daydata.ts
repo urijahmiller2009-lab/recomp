@@ -12,6 +12,8 @@ export const DEFAULT_SUPPS: SuppItem[] = [
   { id: 'omega3', name: 'Omega-3 (fish oil)', kind: 'supp', when: 'optional', on: true, note: 'Ask your doctor before starting.' },
 ];
 export async function suppItems(): Promise<SuppItem[]> { return getKV('supps', DEFAULT_SUPPS); }
+/** What the Log check-off shows: every-day supplements that are switched on. Medicines are left out on purpose. */
+export const dailySupps = (xs: SuppItem[]) => xs.filter((x) => x.kind === 'supp' && x.when === 'daily' && x.on);
 export const BLOCKED_SUPPS = /pre-?workout|energy drink|fat burner|burner|caffeine pill|testosterone|test booster|sarm|ostarine|rad ?140|lgd|steroid|dmaa|ephedr|clenbuterol|yohimb/i;
 export function suppWarning(name: string): string | null {
   if (BLOCKED_SUPPS.test(name)) return 'Not recommended: stimulants, testosterone boosters, SARMs and banned substances are unsafe for a high-school athlete and can break sports rules. Talk to your doctor.';

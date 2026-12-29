@@ -84,12 +84,12 @@ function MedsSettings() {
   const warn = name ? suppWarning(name) : null;
   return (
     <div>
-      <p className="small muted">Your daily checklist in Food &gt; Meals. The app never suggests changing medication - your doctor has the final say.</p>
+      <p className="small muted">Your every-day supplements get a check-off at the bottom of Log. The app never suggests changing medication - your doctor has the final say.</p>
       {items.map((i, k) => (
         <div key={i.id} className="card col">
           <div className="row between"><input className="input" value={i.name} onChange={(e) => save(items.map((x, j) => (j === k ? { ...x, name: e.target.value } : x)))} />
             <button className="icon-btn plain" onClick={() => save(items.filter((_, j) => j !== k))} aria-label="Remove"><Icon name="trash" size={18} /></button></div>
-          <label className="row small"><input type="checkbox" checked={i.on} onChange={(e) => save(items.map((x, j) => (j === k ? { ...x, on: e.target.checked } : x)))} style={{ width: 22, height: 22 }} />Show on my checklist</label>
+          {i.kind === 'supp' && i.when === 'daily' && <label className="row small" style={{ minHeight: 44 }}><input type="checkbox" checked={i.on} onChange={(e) => save(items.map((x, j) => (j === k ? { ...x, on: e.target.checked } : x)))} style={{ width: 22, height: 22 }} />Show on my daily check-off</label>}
           {i.kind === 'med' && <label className="field">Dose (optional, only stored here)<input className="input" value={i.dose ?? ''} onChange={(e) => save(items.map((x, j) => (j === k ? { ...x, dose: e.target.value } : x)))} /></label>}
           {i.note && <div className="small muted">{i.note}</div>}
         </div>
