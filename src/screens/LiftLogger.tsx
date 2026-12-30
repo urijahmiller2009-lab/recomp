@@ -1,16 +1,15 @@
 import { WorkoutBody } from '../components/MuscleViews';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, setKV } from '../db';
-import type { Session, ExerciseLog, Target } from '../types';
+import type { Session, ExerciseLog } from '../types';
 import { Icon } from '../components/Icon';
 import { NumInput, Sheet, SubHeader } from '../components/ui';
 import { findExercise, TEMPO_TEXT, EX_BY_ID } from '../data/exercises';
 import { detectPR, parsePct, pctWeight, platesPerSide, e1rm } from '../lib/progression';
 import { readinessAdvice, prevSetsFor, lastSessionSets, finishSession, emptyExercise, ensureCustomExercise, exerciseNames, setSub, setSchoolDay, type FinishResult } from '../lib/lift';
 import { sessionTotals } from '../lib/setpad';
-import { beep, unlockAudio, toast, useOnline } from '../lib/hooks';
-import { aiReady, callClaude, buildContext, systemPrompt, sessionReviewRequest, parseCoach, validateTargets, modeAPrompt } from '../lib/coach';
+import { beep, unlockAudio, toast } from '../lib/hooks';
 import { nav } from '../lib/router';
 import { Workout } from './Workout';
 import { weekStart, dow, DOW_LONG } from '../lib/dates';
@@ -71,7 +70,6 @@ export function AddExerciseSheet({ open, onClose, names, onAdd, maxes }: { open:
 export function FinishSheet({ open, s, result, onClose, onFinish }: { open: boolean; s: Session; result: FinishResult | null; onClose: () => void; onFinish: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [tplName, setTplName] = useState('');
-  const settings = useLiveQuery(() => db.settings.get('main'), []);
   const custom = useLiveQuery(() => db.customExercises.toArray(), []) ?? [];
   if (!open) return null;
   const tot = sessionTotals(s);
@@ -112,7 +110,6 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
           <div className="list card">
             {result.targets.map((t) => <div key={t.exId} className="li" style={{ alignItems: 'flex-start' }}><div className="grow"><div className="b small">{t.name}</div><div className="small muted">{t.why}</div></div><div className="b num small">{t.weight} x {t.reps}</div></div>)}
           </div>
-          <AiReviewCard s={{ ...s, aiReviewPending: true }} auto={!!settings && aiReady(settings)} />
           <div className="card">
             <div className="small muted mb">Save as a reusable template</div>
             <div className="row"><input className="input" placeholder={s.name} value={tplName} onChange={(e) => setTplName(e.target.value)} />
@@ -122,77 +119,5 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
         </>
       )}
     </Sheet>
-  );
-}
-
-/** AI review: auto-run when online + API key; otherwise "AI review pending" with Mode A fallback. */
-export function AiReviewCard({ s, auto = false }: { s: Session; auto?: boolean }) {
-  const settings = useLiveQuery(() => db.settings.get('main'), []);
-  const online = useOnline();
-  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'error'>('idle');
-  const [err, setErr] = useState('');
-  const [ai, setAi] = useState<{ exId: string; weight: number; reps: string; why: string }[]>([]);
-  const [note, setNote] = useState('');
-  const [modeA, setModeA] = useState(false);
-  const [paste, setPaste] = useState('');
-  const rules = useLiveQuery(() => db.targets.toArray(), []) ?? [];
-  const started = useRef(false);
-  const run = async () => {
-    if (!settings) return;
-    setState('busy'); setErr('');
-    try {
-      const ctx = await buildContext(s.date);
-      const text = await callClaude(settings, systemPrompt(ctx), [{ role: 'user', content: await sessionReviewRequest(s) }]);
-      await apply(text);
-    } catch (e: any) { setState('error'); setErr(e.message); }
-  };
-  const apply = async (text: string) => {
-    const r = parseCoach(text, settings!.dislikes);
-    if (!r.ok) { setState('error'); setErr(r.error); return; }
-    const v = await validateTargets(s, r.data);
-    setAi(v); setNote(r.data.note ?? r.data.message ?? ''); setState('done');
-    for (const t of v) { const cur = await db.targets.get(t.exId); if (cur) await db.targets.put({ ...cur, aiPending: false, ai: { weight: t.weight, reps: t.reps, why: t.why } }); }
-    if (s.id) await db.sessions.update(s.id, { aiReviewPending: false });
-  };
-  useEffect(() => { if (auto && settings && !started.current) { started.current = true; run(); } }, [auto, settings]);
-  if (!settings) return null;
-  const accept = async (exId: string) => { const t = ai.find((x) => x.exId === exId)!; const cur = await db.targets.get(exId); await db.targets.put({ ...(cur ?? { exId, updated: s.date }), exId, weight: t.weight, reps: t.reps, why: t.why, source: 'ai', updated: s.date, aiPending: false } as Target); toast('AI target accepted'); };
-  return (
-    <div className="card">
-      <div className="card-h"><h3>AI session review</h3>{state === 'idle' && <span className="chip warn">AI review pending</span>}</div>
-      {state === 'busy' && <div className="small muted">Asking the coach...</div>}
-      {state === 'error' && <div className="small" style={{ color: 'var(--fat)' }}>{err}</div>}
-      {state !== 'done' && (
-        <div className="row wrap" style={{ gap: 8 }}>
-          {settings.apiKey && <button className="btn sm primary" disabled={!online || state === 'busy'} onClick={run}>{online ? 'Run AI review' : 'Offline - try later'}</button>}
-          <button className="btn sm" onClick={() => setModeA(!modeA)}>Ask Claude (copy prompt)</button>
-        </div>
-      )}
-      {!settings.apiKey && state === 'idle' && <div className="tiny muted mt">Rule-based targets are in use. Add an API key in Settings for automatic reviews, or use Ask Claude.</div>}
-      {modeA && state !== 'done' && (
-        <div className="col mt">
-          <button className="btn sm" onClick={async () => { const p = modeAPrompt(await buildContext(s.date), await sessionReviewRequest(s)); await navigator.clipboard.writeText(p); toast('Prompt copied - paste it into the Claude app'); }}><Icon name="copy" size={16} />Copy prompt</button>
-          <textarea className="input" placeholder="Paste Claude's answer here" value={paste} onChange={(e) => setPaste(e.target.value)} />
-          <button className="btn sm primary" disabled={!paste} onClick={() => apply(paste)}>Import answer</button>
-        </div>
-      )}
-      {state === 'done' && (
-        <>
-          {note && <div className="small mb">{note}</div>}
-          <div className="list">
-            {ai.map((t) => {
-              const rule = rules.find((r) => r.exId === t.exId);
-              return (
-                <div key={t.exId} className="li" style={{ alignItems: 'flex-start' }}>
-                  <div className="grow"><div className="b small">{findExercise(t.exId).name}</div><div className="tiny muted">Rule: {rule ? `${rule.weight} x ${rule.reps}` : '-'} | AI: <b>{t.weight} x {t.reps}</b></div><div className="tiny muted">{t.why}</div></div>
-                  <button className="btn sm" onClick={() => accept(t.exId)}>Use AI</button>
-                </div>
-              );
-            })}
-          </div>
-          <div className="row mt"><button className="btn sm primary grow" onClick={async () => { for (const t of ai) await accept(t.exId); }}>Accept all</button><button className="btn sm grow" onClick={() => { setAi([]); toast('Keeping rule-based targets'); }}>Keep rule-based</button></div>
-        </>
-      )}
-    </div>
   );
 }

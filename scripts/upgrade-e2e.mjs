@@ -33,6 +33,9 @@ async function run(name, opts) {
 
   // food
   check(`${name}: meal subtotal`, /Breakfast 600 cal · 32 P/.test((await page.locator('#meal-breakfast').innerText()).replace(/\s+/g, ' ')));
+  const bf = T('slot-breakfast'), shut = async () => (await bf.getAttribute('aria-expanded')) !== 'true'; if (!(await shut())) await bf.click();
+  check(`${name}: a closed meal shows only its header`, (await page.locator('#meal-breakfast .group-body').count()) === 0 && (await page.locator('#meal-breakfast').boundingBox()).height < 60 && !/Eggs/.test(await page.locator('#meal-breakfast').innerText()));
+  await bf.click(); check(`${name}: an open meal shows its foods`, /Eggs/.test(await page.locator('#meal-breakfast').innerText()));
   await page.click('.quick-chip:has-text("Chicken and rice")'); await page.waitForTimeout(400);
   check(`${name}: quick add is one tap`, (await get(page, 'diary')).filter((e) => e.date === DAY && e.name === 'Chicken and rice').length === 1);
   if (opts.hasTouch) {

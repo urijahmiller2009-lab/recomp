@@ -7,10 +7,8 @@ import { sumMacros, rollingAvg } from './macros';
 import { dayTargets, planTargets, adaptiveTDEE } from './macros';
 import { PLAN_KEY, effectiveMode, goalOn, type PlanState } from './calorieGoal';
 import { MODE_LABEL, PLAN } from '../config/plan';
-import { guardrailStatus, exerciseHistory } from './analysis';
+import { guardrailStatus } from './analysis';
 import { isDisliked, isUltraProcessed } from '../data/foods';
-import { validateAiWeight } from './progression';
-import { stepFor } from './lift';
 import { ratingOf } from './food';
 import { allRecipes, foodLookup, recipeMacros } from './recipes';
 import { suppItems } from './daydata';
@@ -174,27 +172,4 @@ export async function coachPhotos(today: ISODate): Promise<{ photos: Photo[]; no
   return { photos, note: `Attach these progress photos in the Claude app: ${latest.map((p) => `${p.pose} ${p.date}`).join(', ')}${old.length ? ` and ${old.map((p) => `${p.pose} ${p.date}`).join(', ')} (about 4 weeks earlier)` : ''}. Comment on visible changes alongside the measurements.` };
 }
 
-// ---------- session review ----------
-export async function sessionReviewRequest(s: Session): Promise<string> {
-  const sessions = (await db.sessions.toArray()).filter((x) => x.id !== s.id);
-  const hist = s.exercises.filter((e) => e.sets.some((x) => x.done)).map((e) => {
-    const h = exerciseHistory(sessions, e.exId).slice(-6);
-    return `${e.exId} (${e.name}): today ${e.sets.filter((x) => x.done).map((x) => `${x.w}x${x.r}`).join(', ')}; previous: ${h.map((x) => `${x.date} ${x.sets.map((y) => `${y.w}x${y.r}`).join('/')}`).join(' | ') || 'first time'}`;
-  });
-  const r = s.readiness;
-  return `Review my finished workout (${s.name}, ${s.date}). Rules: 2 sets x 7-10 reps, tempo 3-1-1-0, close to failure, double progression (both sets 10+ -> add weight, target 7-8; inside 7-10 -> same weight +1 rep; under 7 twice -> drop 5-10%). Never more than +10% or +10 lb per session, never below 70% of last weight.\nReadiness: sleep ${r?.sleep ?? '?'} h, soreness ${r?.soreness ?? '?'}/5, energy ${r?.energy ?? '?'}/5, pain ${r?.pain ? 'YES: ' + (r.painNote ?? '') : 'no'}.\n${hist.join('\n')}\nReturn type "session_review" with a next-time target for every exercise (use the exercise_id exactly as given) and an optional note about the upcoming schedule (games, tournaments, travel).`;
-}
-
-export async function validateTargets(s: Session, data: CoachJSON) {
-  const settings = (await db.settings.get('main'))!;
-  const custom = await db.customExercises.toArray();
-  const out: { exId: string; weight: number; reps: string; why: string }[] = [];
-  for (const t of data.targets ?? []) {
-    const e = s.exercises.find((x) => x.exId === t.exercise_id);
-    if (!e) continue;
-    const last = Math.max(0, ...e.sets.filter((x) => x.done).map((x) => x.w));
-    out.push({ exId: e.exId, weight: validateAiWeight(t.weight_lb, last, stepFor(e.exId, settings, custom)), reps: t.reps, why: t.reason });
-  }
-  return out;
-}
 export const weekKey = (d: ISODate) => weekStart(d);

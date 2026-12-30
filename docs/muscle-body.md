@@ -6,8 +6,8 @@ A gray human body on the Lift tab. The muscles you work light up.
 |---|---|
 | Today's workout | Front and back. Planned muscles are faint and fill in with each set. |
 | Exercise card | Small body. Tap it for the big one, with main and helping muscles. |
-| Muscle map, This week | Sets this week against the weekly goal. |
-| Muscle map, Freshness | An estimate from logged sets: 6 main sets is a full load, fading over 3 days. |
+| Muscles tab, This week | Sets this week against the weekly goal. |
+| Muscles tab, Freshness | An estimate from logged sets: 6 main sets is a full load, fading over 3 days. |
 | Tap any muscle | Sets this week, freshness, your best lifts, exercises. |
 | Finish screen | What you worked. |
 

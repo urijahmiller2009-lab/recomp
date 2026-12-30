@@ -316,8 +316,6 @@ button.row-item:active { background: rgba(255,255,255,0.05); }
 .slot-h[aria-expanded="true"] + .group-body { border-radius: 0 0 12px 12px; }
 .group.meal { margin-bottom: 8px; }
 .group.meal.full { margin-bottom: 16px; }
-.group.meal.full .slot-h { border-radius: 12px 12px 0 0; margin-bottom: 0; border-bottom: 0.5px solid var(--border); }
-.group.meal.full .group-body { border-radius: 0 0 12px 12px; }
 .quick { margin-bottom: 12px; }
 .quick .pill-nav { margin: 6px -16px 0; padding: 0 16px 4px; }
 .quick-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; max-width: 230px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 15px; font-weight: 600; }
@@ -367,6 +365,7 @@ button.row-item:active { background: rgba(255,255,255,0.05); }
 @media print { .log-backdrop { display: none; } }
 
 /* ---------- workout: one exercise at a time ---------- */
+.lift-tabs { margin-bottom: 12px; }
 .wk-head { display: flex; align-items: center; gap: 12px; }
 .chromatic-button.start-workout { margin: 0 0 12px; }
 .wk-steps { scroll-margin-top: calc(var(--safe-top) + 8px); }

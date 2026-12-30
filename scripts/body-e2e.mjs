@@ -41,14 +41,18 @@ async function run(name, opts) {
   await page.screenshot({ path: `${SHOTS}/body-${name}-muscle.png` });
   await sheet.locator('[aria-label=Back]').click(); await wait(400); c('back goes to the exercise', await page.locator('[data-testid=exercise-view]').count() === 1); await sheet.locator('[aria-label=Close]').click();
   // map
-  const mapBox = page.locator('[data-testid=muscle-map]'); await mapBox.scrollIntoViewIfNeeded(); await mapBox.locator('summary').click(); await wait(400);
+  const kept = await orange(today); await page.click('.lift-tabs button:has-text("Muscles")'); const mapBox = page.locator('[data-testid=muscle-map]'); await mapBox.scrollIntoViewIfNeeded(); await mapBox.locator('summary').click(); await wait(400);
   const rows = await mapBox.locator('.row-item').allInnerTexts(); c('weekly map counts the sets', rows.length === 19 && rows.some((r) => /^Lats\n2 of 8 sets/.test(r)), rows[0].replace('\n', ' '));
   await mapBox.locator('text=Freshness').click(); await wait(); const fr = await mapBox.locator('.row-item').allInnerTexts(); c('freshness lists every muscle', fr.length === 19 && fr.some((r) => /Recovering|Just worked/.test(r)) && fr.some((r) => /Quads\nRested/.test(r)), fr[0].replace('\n', ' '));
   await page.screenshot({ path: `${SHOTS}/body-${name}-map.png` });
+  // the other tabs, then back to the same workout
+  await page.click('.lift-tabs button:has-text("Week")'); c('week tab lists 7 days', await page.locator('.group:has-text("This week") .row-item').count() === 7);
+  await page.click('.lift-tabs button:has-text("History")'); c('history tab', /Recent workouts/i.test(await page.locator('main').innerText()) && !(await page.locator('.ex-card').isVisible()));
+  await page.click('.lift-tabs button:has-text("Workout")'); await wait(); c('workout kept its place and its picture', JSON.stringify(await orange(today)) === JSON.stringify(kept) && kept.n > 0 && await page.locator('.ex-card').isVisible());
   // finish
   await page.locator('button:has-text("Finish workout")').click(); await page.locator('button:has-text("Save workout")').click(); await page.waitForSelector('[data-testid=done-body] [data-ready=yes]'); await wait(900);
   c('finish screen shows what was worked', (await orange(page.locator('[data-testid=done-body] canvas'))).n > 300); await page.screenshot({ path: `${SHOTS}/body-${name}-finish.png` });
-  await page.locator('.sheet [aria-label=Close]').click(); c('nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  c('no AI review', !/AI (session )?review/i.test(await sheet.innerText())); await page.locator('.sheet [aria-label=Close]').click(); c('nothing scrolls sideways', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   c('model downloaded once', glb.length === 1, glb.length);
   // no connection
   await page.evaluate(() => navigator.serviceWorker.ready); await page.reload(); await page.waitForTimeout(2500); await ctx.setOffline(true); await page.reload(); await page.waitForSelector('[data-testid=today-body] [data-ready=yes]', { timeout: 15000 }); await wait();
@@ -57,7 +61,7 @@ async function run(name, opts) {
 }
 async function noGl() {
   const { ctx, page, errors } = await open({ viewport: { width: 390, height: 844 } }, () => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (t, ...a) { return /webgl/.test(t) ? null : g.call(this, t, ...a); }; });
-  await page.waitForSelector('[data-testid=today-body] [data-ready=no]'); check('no 3D: still picture instead', await page.locator('[data-testid=today-body] img').evaluate((i) => i.naturalWidth > 100));
+  await page.waitForSelector('[data-testid=today-body] [data-ready=no]'); check('no 3D: still picture instead', await page.locator('[data-testid=today-body] img').evaluate(async (i) => { await i.decode(); return i.naturalWidth > 100; }));
   await page.locator('.body-thumb').click(); await page.locator('.sheet .chip').first().click(); await page.waitForSelector('[data-testid=muscle-view]'); check('no 3D: muscles still open by name', true); check('no 3D: no page errors', !errors.length, errors.join()); await ctx.close();
 }
 const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };

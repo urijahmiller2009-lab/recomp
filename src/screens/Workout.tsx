@@ -18,9 +18,8 @@ import { unlockAudio, toast, act, useToday } from '../lib/hooks';
 import { nav } from '../lib/router';
 import { afterSet, allSetsDone, sessionTotals, suggestSet } from '../lib/setpad';
 import { startRest, stopRest } from '../lib/rest';
-import { aiReady } from '../lib/coach';
 import { weekStart } from '../lib/dates';
-import { AddExerciseSheet, FinishSheet, AiReviewCard } from './LiftLogger';
+import { AddExerciseSheet, FinishSheet } from './LiftLogger';
 
 export function Workout({ initial, title }: { initial: Session; title?: string }) {
   const [s, setS] = useState<Session>(() => structuredClone(initial));
@@ -180,7 +179,6 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
       <WorkoutBody exercises={s.exercises} custom={custom} onPick={(m) => setBody([{ m }])} />
       {s.lighter && <div className="card warn small">Lighter version: 1 set each, stop 2-3 reps short.</div>}
       {adv.level !== 'ok' && !isDone && <div className={`card ${adv.level === 'low' ? 'danger' : 'warn'} small`}>{adv.lines.join(' ')}</div>}
-      {s.aiReviewPending && isDone && <AiReviewCard s={s} />}
       {n === 0 && <div className="card small muted">{s.kind === 'school' ? 'School lift - log what your coach assigns. Save it as a template later and it will be prebuilt on every school day.' : 'No exercises yet.'}</div>}
 
       {n > 0 && <div ref={top} className="wk-steps">
@@ -247,12 +245,11 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
 
       <FinishSheet open={finishOpen} s={s} result={result} onClose={() => setFinishOpen(false)} onFinish={async () => {
         clearTimeout(saveT.current); stopRest();
-        const r = await finishSession(structuredClone({ ...s, id: idRef.current && idRef.current > 0 ? idRef.current : undefined }), false);
+        const r = await finishSession(structuredClone({ ...s, id: idRef.current && idRef.current > 0 ? idRef.current : undefined }));
         if (r.lighterWeek) await setKV('lighterWeek', { week: weekStart(s.date) });
         setResult(r);
         const fresh = idRef.current && idRef.current > 0 ? await db.sessions.get(idRef.current) : undefined;
         if (fresh) setS(fresh);
-        void aiReady;
       }} />
     </div>
   );

@@ -197,7 +197,7 @@ export function HistoryScreen() {
         <button key={s.id} className="card" style={{ width: '100%', textAlign: 'left', borderColor: s.kind === 'custom' ? 'rgba(179,140,255,0.5)' : undefined }} onClick={() => nav(`/lift/session/${s.id}`)}>
           <div className="row between"><span className="b">{s.name}</span><span className="tiny muted">{fmtShort(s.date)}</span></div>
           <div className="small muted ellip">{s.kind === 'cardio' ? `${s.cardio?.minutes} min` : s.exercises.map((e) => e.name).join(', ')}</div>
-          <div className="row" style={{ gap: 6, marginTop: 4 }}>{s.kind === 'custom' && <span className="chip custom">Outside</span>}{s.relation === 'replaced' && <span className="chip custom">Replaced plan</span>}{s.aiReviewPending && <span className="chip warn">AI review pending</span>}</div>
+          <div className="row" style={{ gap: 6, marginTop: 4 }}>{s.kind === 'custom' && <span className="chip custom">Outside</span>}{s.relation === 'replaced' && <span className="chip custom">Replaced plan</span>}</div>
         </button>)) : <Empty>No sessions yet.</Empty>)}
       {tab === 'prs' && (prs.length ? <div className="card list">{prs.map((p) => <div key={p.id} className="li"><Icon name="trophy" size={18} /><div className="grow"><div className="b small">{p.name}</div><div className="tiny muted">{p.kind === 'weight' ? 'Weight PR' : p.kind === 'rep' ? 'Rep PR' : 'Est. max PR'} | {fmtShort(p.date)}</div></div><span className="num b small">{p.w} x {p.r}</span></div>)}</div> : <Empty>No PRs yet. They show up as you beat your numbers.</Empty>)}
     </div>
