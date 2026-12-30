@@ -76,8 +76,8 @@ export function lastSessionSets(sessions: Session[], exId: string, excludeId?: n
 
 export interface FinishResult { targets: (Target & { name: string; kind: NextTarget['kind'] })[]; maxPrompts: { exId: string; name: string; predicted: number; current: number; locked: boolean }[]; prs: number; lighterWeek: boolean }
 
-export async function finishSession(s: Session, aiReady: boolean): Promise<FinishResult> {
-  s.status = 'done'; s.finishedAt = Date.now(); s.aiReviewPending = aiReady ? false : true;
+export async function finishSession(s: Session): Promise<FinishResult> {
+  s.status = 'done'; s.finishedAt = Date.now(); s.aiReviewPending = false;
   // PRs
   const all = await db.sessions.toArray();
   let prs = 0;
@@ -104,7 +104,7 @@ export async function finishSession(s: Session, aiReady: boolean): Promise<Finis
     const t = nextTarget(exerciseHistory(sessions, e.exId).slice(-6), step);
     if (!t) continue;
     kinds.push(t.kind);
-    const rec: Target = { exId: e.exId, weight: t.weight, reps: t.reps, why: t.why, source: 'rule', updated: s.date, aiPending: !aiReady };
+    const rec: Target = { exId: e.exId, weight: t.weight, reps: t.reps, why: t.why, source: 'rule', updated: s.date };
     await db.targets.put(rec);
     out.push({ ...rec, name: e.name, kind: t.kind });
   }

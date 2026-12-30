@@ -1,11 +1,11 @@
-// Lift: TeamBuildr-style. Today's workout right on the screen (log sets), this week, recent workouts.
+// Lift: four tabs. Workout (log sets for the day), Week, Muscles, History.
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import type { Route } from '../lib/router';
 import { nav } from '../lib/router';
 import { Icon } from '../components/Icon';
-import { Empty, Bar } from '../components/ui';
+import { Empty, Bar, Seg } from '../components/ui';
 import { ExerciseCard } from '../components/kit';
 import { cardioBlocks, fmtSec, fmtClock } from '../lib/cardioBlocks';
 import { TopBar, DateNav, useSwipe } from '../components/nav';
@@ -32,9 +32,12 @@ export function LiftRouter({ route }: { route: Route }) {
     case 'history': return p[2] ? <ExerciseHistoryScreen exId={decodeURIComponent(p[2])} /> : <HistoryScreen />;
     case 'templates': return <TemplatesScreen />;
     case 'events': return <EventsScreen />;
-    default: return <LiftHome date={route.q.get('date') ?? undefined} />;
+    default: return <LiftHome date={route.q.get('date') ?? undefined} tab={TABS.find((t) => t.v === route.q.get('tab'))?.v ?? 'workout'} />;
   }
 }
+
+type Tab = 'workout' | 'week' | 'muscles' | 'history';
+const TABS: { v: Tab; label: string }[] = [{ v: 'workout', label: 'Workout' }, { v: 'week', label: 'Week' }, { v: 'muscles', label: 'Muscles' }, { v: 'history', label: 'History' }];
 
 export const slotColor = dayTypeColor;
 function dayTitle(p: DayPlan): string {
@@ -46,13 +49,15 @@ function dayTitle(p: DayPlan): string {
   return p.practice ? 'Practice' : 'Rest day';
 }
 
-function LiftHome({ date }: { date?: string }) {
+function LiftHome({ date, tab }: { date?: string; tab: Tab }) {
   const today = useToday();
   const d = date ?? today;
   const ctx = useCtx(today);
   const week = weekDates(d);
   const plans = usePlans(ctx, week.includes(d) ? week : [...week, d]);
-  const setDate = (x: string) => nav(x === today ? '/lift' : `/lift?date=${x}`, true);
+  // The day and the tab live in the address, so Back from a workout returns to the same place.
+  const go = (x: string, t: Tab) => { const q = [x !== today && `date=${x}`, t !== 'workout' && `tab=${t}`].filter(Boolean).join('&'); nav(q ? `/lift?${q}` : '/lift', true); };
+  const setDate = (x: string) => go(x, tab);
   const [body, setBody] = useState<BodyItem[]>([]);
   const custom = useLiveQuery(() => db.customExercises.toArray(), []);
   const swipe = useSwipe(() => setDate(addDays(d, 1)), () => setDate(addDays(d, -1)));
@@ -63,29 +68,33 @@ function LiftHome({ date }: { date?: string }) {
     <div {...swipe}>
       <TopBar title="Lift" right={<button className="icon-btn" onClick={() => nav(`/lift/custom?date=${d}`)} aria-label="Log a different workout"><Icon name="plus" /></button>} />
       <DateNav date={d} today={today} onChange={setDate} />
+      <div className="lift-tabs"><Seg value={tab} onChange={(t) => go(d, t)} options={TABS} /></div>
+      {/* hidden, not removed, so a workout in progress keeps its place while you look at another tab */}
+      <div hidden={tab !== 'workout'}>
       {p.isLift && !p.restDay && p.status !== 'replaced' ? <LiftDay ctx={ctx} p={p} /> : p.cardio && !p.restDay ? <CardioDay p={p} /> : <RestDay ctx={ctx} p={p} />}
       {p.sessions.filter((s) => s.kind === 'custom' || s.relation === 'extra').map((s) => (
         <button key={s.id} className="row-item card-row" onClick={() => nav(`/lift/session/${s.id}`)}><div className="grow"><div>{s.name}</div><div className="sub">{s.exercises.length} exercises</div></div><Icon name="right" size={18} /></button>
       ))}
-      <section className="group">
+      </div>
+      {tab === 'week' && <section className="group">
         <div className="group-h"><span>This week</span></div>
         <div className="group-body">
           {week.map((x) => { const q = plans[x]; const done = q.status === 'done' || q.status === 'replaced'; return (
-            <button key={x} className={`row-item ${x === d ? 'sel' : ''}`} onClick={() => setDate(x)}>
+            <button key={x} className={`row-item ${x === d ? 'sel' : ''}`} onClick={() => go(x, 'workout')}>
               <span className="dot" style={{ background: dayTypeColor(q), width: 9, height: 9 }} />
               <div className="grow"><span className="sub" style={{ display: 'inline-block', width: 40 }}>{DOW_SHORT[dow(x)]}</span>{dayTitle(q)}</div>
               {done && <span style={{ color: 'var(--good)' }}><Icon name="check" size={18} stroke={3} /></span>}
             </button>); })}
         </div>
-      </section>
-      {custom && <MuscleMap sessions={ctx.sessions} today={today} date={d} custom={custom} onPick={(m) => setBody([{ m }])} />}
-      <section className="group">
+      </section>}
+      {tab === 'muscles' && custom && <MuscleMap sessions={ctx.sessions} today={today} date={d} custom={custom} onPick={(m) => setBody([{ m }])} />}
+      {tab === 'history' && <section className="group">
         <div className="group-h"><span>Recent workouts</span><button className="text-btn" onClick={() => nav('/lift/history')}>All</button></div>
         <div className="group-body">
           {recent.map((s) => <button key={s.id} className="row-item" onClick={() => nav(`/lift/session/${s.id}`)}><div className="grow"><div>{s.name}</div><div className="sub">{fmtShort(s.date)}{s.kind === 'cardio' ? `, ${s.cardio?.minutes} min` : `, ${s.exercises.length} exercises`}</div></div><Icon name="right" size={18} /></button>)}
           {!recent.length && <Empty>No workouts logged yet.</Empty>}
         </div>
-      </section>
+      </section>}
       <BodySheet items={body} onChange={setBody} today={today} />
     </div>
   );

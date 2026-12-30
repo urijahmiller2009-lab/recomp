@@ -106,13 +106,13 @@ function QuickAdd({ date, today, meal }: { date: string; today: string; meal: Me
 function Slot({ meal, date, entries, open, onToggle, onEdit, left }: { meal: Meal; date: string; entries: DiaryEntry[]; open: boolean; onToggle: () => void; onEdit: (e: DiaryEntry) => void; left: Macros }) {
   const tot = sumMacros(entries);
   return (
-    <section className={`group meal ${open || entries.length ? 'full' : ''}`} id={`meal-${meal}`}>
+    <section className={`group meal ${open ? 'full' : ''}`} id={`meal-${meal}`}>
       <button className="slot-h" onClick={onToggle} aria-expanded={open} data-testid={`slot-${meal}`}>
         <span className="b">{MEAL_LABEL[meal]}</span>
         <span className="sub num grow" style={{ textAlign: 'right' }}>{entries.length ? `${r0(tot.kcal)} cal · ${r0(tot.p)} P` : 'Nothing yet'}</span>
         <span className={`chev muted ${open ? 'up' : ''}`}><Icon name="down" size={18} /></span>
       </button>
-      {(open || entries.length > 0) && (
+      {open && (
         <div className="group-body">
           {entries.map((e) => (
             <SwipeRow key={e.id} label={e.name} onOpen={() => onEdit(e)} onDelete={() => act(`Removed ${e.name}`, () => db.diary.delete(e.id!))}>
@@ -123,7 +123,7 @@ function Slot({ meal, date, entries, open, onToggle, onEdit, left }: { meal: Mea
               <div className="num right">{r0(e.macros.kcal)}<div className="sub" style={{ color: 'var(--protein)' }}>{r0(e.macros.p)}g P</div></div>
             </SwipeRow>
           ))}
-          {open && <LogBox meal={meal} date={date} left={left} />}
+          <LogBox meal={meal} date={date} left={left} />
         </div>
       )}
     </section>

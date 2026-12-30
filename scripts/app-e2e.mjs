@@ -102,7 +102,7 @@ await shot('3-diary-after');
 
 // Lift
 await page.click('.tab:has-text("Lift")'); await page.waitForTimeout(900);
-check('Lift: today\'s workout + this week + recent', (await page.locator('.ex-card').count()) === 1 && (await page.locator('[data-testid=exercise-list] .row-item').count()) > 5 && /This week/i.test(await page.locator('main').innerText()));
+check('Lift: today\'s workout + 4 tabs', (await page.locator('.ex-card').count()) === 1 && (await page.locator('[data-testid=exercise-list] .row-item').count()) > 5 && (await page.locator('.lift-tabs button').allInnerTexts()).join() === 'Workout,Week,Muscles,History');
 check('no readiness pop-ups', !/readiness/i.test(await page.locator('main').innerText()) && (await page.locator('.sheet').count()) === 0);
 await page.fill('.ex-card [aria-label=lb]', '100'); await page.fill('.ex-card [aria-label=reps]', '10');
 await page.click('.set-done'); await page.waitForTimeout(400);
