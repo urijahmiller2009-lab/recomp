@@ -12,7 +12,7 @@ import { loadWhoop } from '../lib/plan';
 import { dayToShow, fmtSleep, readWhoopCache, recoveryColor, trend, type WhoopCache } from '../lib/whoop';
 
 /** Saved copy right away, then fresh rows on open, on sign-in, when back online and when the app is reopened. */
-function useWhoop(today: string) {
+export function useWhoop(today: string) {
   const signedIn = useSyncStatus().state !== 'signedOut';
   const online = useOnline();
   const [data, setData] = useState<WhoopCache | null>(readWhoopCache);

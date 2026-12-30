@@ -25,7 +25,8 @@ await page.route(/openfoodfacts\.org\/api/, (r) => r.fulfill({ status: 200, cont
 
 await page.goto(BASE); await page.waitForSelector('.tabbar');
 const tabs = await page.locator('.tab').allInnerTexts();
-check('3 tabs: Log, Lift, Progress', tabs.map((t) => t.trim()).join(',') === 'Log,Lift,Progress', tabs.join(','));
+check('4 tabs: Today, Log, Lift, Progress', tabs.map((t) => t.trim()).join(',') === 'Today,Log,Lift,Progress', tabs.join(','));
+check('first open lands on Today', page.url().endsWith('#/today')); await page.click('.tab:has-text("Log")'); await page.waitForSelector('[data-testid=remaining]'); await page.waitForTimeout(600);
 check('log: rings (cal, protein, carbs, fat)', /cal left[\s\S]*protein left[\s\S]*carbs left[\s\S]*fat left/.test(await text('[data-testid=remaining]')));
 await go('/log/add?meal=lunch');
 check('no streaks, checkmarks, coach or receipts', !/streak|Scan receipt|Coach|of 5/i.test(await page.locator('body').innerText()));
@@ -77,7 +78,7 @@ check('undo brings it back', /Quick add/.test(await text('#meal-snack')));
 
 // water
 await page.click('[data-testid=water-16]'); await page.waitForTimeout(300);
-check('water +16', /16 \/ \d+ oz/.test(await text('#water')));
+check('water +16', /16 of \d+ oz/.test(await text('#water')));
 
 // barcode (typed number, mocked Open Food Facts) -> straight to Add
 await go('/log/scan?meal=breakfast');
@@ -102,7 +103,7 @@ await shot('3-diary-after');
 
 // Lift
 await page.click('.tab:has-text("Lift")'); await page.waitForTimeout(900);
-check('Lift: today\'s workout + 4 tabs', (await page.locator('.ex-card').count()) === 1 && (await page.locator('[data-testid=exercise-list] .row-item').count()) > 5 && (await page.locator('.lift-tabs button').allInnerTexts()).join() === 'Workout,Week,Muscles,History');
+check('Lift: today\'s workout + 5 tabs', (await page.locator('.ex-card').count()) === 1 && (await page.locator('[data-testid=exercise-list] .row-item').count()) > 5 && (await page.locator('.lift-tabs button').allInnerTexts()).join() === 'Workout,Week,Calendar,Muscles,History');
 check('no readiness pop-ups', !/readiness/i.test(await page.locator('main').innerText()) && (await page.locator('.sheet').count()) === 0);
 await page.fill('.ex-card [aria-label=lb]', '100'); await page.fill('.ex-card [aria-label=reps]', '10');
 await page.click('.set-done'); await page.waitForTimeout(400);

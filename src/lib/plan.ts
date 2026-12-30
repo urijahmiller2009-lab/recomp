@@ -12,9 +12,9 @@ import { supabase, useSyncStatus } from './sync';
 import { PLAN_KEY, clampGoalLb, newPlan, stepPlan, type PlanInput, type PlanState } from './calorieGoal';
 import { WHOOP_COLS, readWhoopCache, writeWhoopCache, type WhoopCache, type WhoopDay } from './whoop';
 
-/** Newest 40 rows: enough for 14 days, plus a fallback day if the band was off for a while. Saves a copy for offline. */
+/** Newest 100 rows: enough for the 90-day chart on Today. Saves a copy for offline. */
 export async function loadWhoop(): Promise<WhoopCache | null> {
-  const r = await supabase().from('whoop_daily').select(WHOOP_COLS).order('day', { ascending: false }).order('cycle_id', { ascending: false }).limit(40);
+  const r = await supabase().from('whoop_daily').select(WHOOP_COLS).order('day', { ascending: false }).order('cycle_id', { ascending: false }).limit(100);
   if (r.error) return null;
   const c = { at: Date.now(), rows: r.data as unknown as WhoopDay[] };
   writeWhoopCache(c);

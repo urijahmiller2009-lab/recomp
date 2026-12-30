@@ -194,7 +194,7 @@ export function HistoryScreen() {
       <div className="sp" />
       {tab === 'ex' && (ex.length ? <div className="card list">{ex.map((e) => <button key={e.exId} className="li" style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }} onClick={() => nav(`/lift/history/${encodeURIComponent(e.exId)}`)}><span className="grow">{e.name}</span><Icon name="right" size={18} /></button>)}</div> : <Empty>Nothing logged yet.</Empty>)}
       {tab === 'sessions' && (done.length ? done.map((s) => (
-        <button key={s.id} className="card" style={{ width: '100%', textAlign: 'left', borderColor: s.kind === 'custom' ? 'rgba(179,140,255,0.5)' : undefined }} onClick={() => nav(`/lift/session/${s.id}`)}>
+        <button key={s.id} className="card" style={{ width: '100%', textAlign: 'left', borderColor: s.kind === 'custom' ? 'rgba(195,166,255,0.5)' : undefined }} onClick={() => nav(`/lift/session/${s.id}`)}>
           <div className="row between"><span className="b">{s.name}</span><span className="tiny muted">{fmtShort(s.date)}</span></div>
           <div className="small muted ellip">{s.kind === 'cardio' ? `${s.cardio?.minutes} min` : s.exercises.map((e) => e.name).join(', ')}</div>
           <div className="row" style={{ gap: 6, marginTop: 4 }}>{s.kind === 'custom' && <span className="chip custom">Outside</span>}{s.relation === 'replaced' && <span className="chip custom">Replaced plan</span>}</div>

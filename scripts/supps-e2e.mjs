@@ -8,7 +8,7 @@ const idb = (page, t, row) => page.evaluate(([t, row]) => new Promise((ok) => { 
 const supp = (id, name, p = {}) => ({ id, name, kind: 'supp', when: 'daily', on: true, ...p });
 async function run(name, opts) {
   const ctx = await browser.newContext(opts), page = await ctx.newPage(), errors = []; page.on('pageerror', (e) => errors.push(e.message));
-  const box = page.locator('[data-testid=supps]'), head = async () => (await box.locator('.group-h .num').innerText()).trim(), wait = () => page.waitForTimeout(350);
+  const box = page.locator('[data-testid=supps]'), head = async () => (await box.locator('[data-testid=supps-count]').innerText()).trim(), wait = () => page.waitForTimeout(350);
   await page.goto(BASE + '#/log'); await page.waitForSelector('[data-testid=remaining]'); await page.waitForTimeout(800);
   check(`${name}: hidden when no daily supplements are set`, !(await box.count()));
   await idb(page, 'kv', { key: 'supps', value: [supp('med', 'A medicine', { kind: 'med' }), supp('pp', 'Protein powder', { when: 'needProtein' }), supp('off', 'Switched off', { on: false }), supp('mg', 'Magnesium L-threonate 145 mg'), supp('o3', 'Fish oil 1000 mg'), supp('d3', 'Vitamin D3 125 mcg (5000 IU)')] });

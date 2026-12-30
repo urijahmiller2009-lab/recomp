@@ -17,7 +17,7 @@ import { logFood, quickAdd, fmtServ, amountLabel } from '../lib/food';
 import { unitOf, fmtAmount } from '../lib/parse';
 import { searchUsda, usdaToFood, searchOFF, searchUsdaBranded, loadUsda, usdaReady } from '../lib/fooddb';
 import { loadRestaurants, searchMenus, menuToFood, categories, type Restaurant } from '../lib/restaurants';
-import { mealForTime, lastServings, rankByTimeOfDay, waterOrder } from '../lib/defaults';
+import { mealForTime, lastServings, rankByTimeOfDay } from '../lib/defaults';
 import { FoodEditor, MyFoods, ScanScreen } from './FoodExtra';
 import { FoodDetailSheet } from './FoodDetail';
 import { FoodPhotoScreen } from './FoodPhoto';
@@ -36,21 +36,6 @@ export function FoodScreens({ route }: { route: Route }) {
 }
 
 // The day view lives in the Log tab (screens/Log.tsx). These are the screens it opens.
-
-export function WaterRow({ date, entries, goal }: { date: string; entries: { id?: number; oz: number }[]; goal: number }) {
-  const counts = useLiveQuery(() => getKV<Record<string, number>>('waterBtn', {}), []) ?? {};
-  const oz = entries.reduce((a, w) => a + w.oz, 0);
-  const add = async (n: number) => { await act(`Added ${n} oz water`, () => db.waterLog.add({ date, oz: n, ts: Date.now() })); await setKV('waterBtn', { ...counts, [n]: (counts[n] ?? 0) + 1 }); };
-  return (
-    <section id="water" className="group">
-      <div className="group-h"><span>Water</span><span className="num">{oz} / {goal} oz</span></div>
-      <div className="group-body"><div className="row-item static">
-        <div className="mac-bar grow"><i style={{ width: `${Math.min(100, (oz / goal) * 100)}%`, background: 'var(--water)' }} /></div>
-        {waterOrder(counts).slice(0, 3).map((n) => <button key={n} className="text-btn" data-testid={`water-${n}`} onClick={() => add(n)}>+{n} oz</button>)}
-      </div></div>
-    </section>
-  );
-}
 
 export function EntrySheet({ entry, onClose }: { entry: DiaryEntry | null; onClose: () => void }) {
   const [serv, setServ] = useState<number | ''>(1);

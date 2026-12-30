@@ -22,7 +22,7 @@ export function Bar({ value, goal, color = 'var(--accent)', lo, hi }: { value: n
   return (
     <div className="bar" style={{ position: 'relative' }}>
       <i style={{ width: `${pct}%`, background: color }} />
-      {lo != null && hi != null && goal > 0 && <span style={{ position: 'absolute', top: 0, bottom: 0, left: `${(lo / goal) * 100}%`, width: `${((hi - lo) / goal) * 100}%`, borderLeft: '1px dashed #9AA3AE66', borderRight: '1px dashed #9AA3AE66' }} />}
+      {lo != null && hi != null && goal > 0 && <span style={{ position: 'absolute', top: 0, bottom: 0, left: `${(lo / goal) * 100}%`, width: `${((hi - lo) / goal) * 100}%`, borderLeft: '1px dashed #A9C8DA66', borderRight: '1px dashed #A9C8DA66' }} />}
     </div>
   );
 }
@@ -128,7 +128,7 @@ export function LineChart({ data, height = 150, color = 'var(--accent)', band, u
   const ticks = [lo + padv, (lo + hi) / 2, hi - padv];
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ display: 'block' }}>
-      {band && <rect x={pl} width={W - pl - pr} y={Y(band[1])} height={Math.max(0, Y(band[0]) - Y(band[1]))} fill="rgba(127,210,155,0.10)" />}
+      {band && <rect x={pl} width={W - pl - pr} y={Y(band[1])} height={Math.max(0, Y(band[0]) - Y(band[1]))} fill="rgba(124,235,195,0.10)" />}
       {ticks.map((t, i) => <g key={i}><line x1={pl} x2={W - pr} y1={Y(t)} y2={Y(t)} stroke="var(--border)" /><text x={pl - 4} y={Y(t) + 4} fontSize="10" fill="var(--muted)" textAnchor="end">{f(t)}</text></g>)}
       <text x={pl} y={H - 4} fontSize="10" fill="var(--muted)">{xs[0]?.slice(5)}</text>
       <text x={W - pr} y={H - 4} fontSize="10" fill="var(--muted)" textAnchor="end">{xs[xs.length - 1]?.slice(5)}</text>

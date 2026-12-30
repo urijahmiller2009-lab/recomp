@@ -130,7 +130,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
     const si = sel != null && sel < e.sets.length ? sel : open;
     const sub = e.plannedExId && e.plannedExId !== e.exId ? `Sub for ${EX_BY_ID[e.plannedExId]?.name}` : e.ankle ? 'Ankle-safe swap (seated/lying)' : '';
     return (
-      <SpotlightCard className="card ex-card" spotlightColor="#FF8A3D" proximity={0} spotlightSize={260} intensity={0.1} borderGlow={0.4} data-testid="exercise">
+      <SpotlightCard className="card ex-card" spotlightColor="#7FDBFF" proximity={0} spotlightSize={260} intensity={0.1} borderGlow={0.4} data-testid="exercise">
         <div className="row" style={{ alignItems: 'flex-start' }}>
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="ex-name">{e.name}</div>
@@ -174,7 +174,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
         </div>
         {tot.planned > 0 && <div data-testid="sets-ring"><ProgressRing value={tot.sets} goal={tot.planned} color="var(--good)" size={92} stroke={9}><div className="ring-mid num"><b style={{ fontSize: 22 }}>{tot.sets}</b><span>of {tot.planned} sets</span></div></ProgressRing></div>}
       </div>
-      {n > 0 && !tot.sets && !begun && !isDone && s.date === today && <ChromaticButton className="save-workout start-workout" color="#B44E16" colorMode="gradient-2" color2="#9C3417" borderRadius={25} speed={0.5} entrance="none"
+      {n > 0 && !tot.sets && !begun && !isDone && s.date === today && <ChromaticButton className="save-workout start-workout" color="#1A5FA8" colorMode="gradient-2" color2="#0B7A8C" borderRadius={25} speed={0.5} entrance="none"
         onClick={() => { unlockAudio(); startedAt.current = Date.now(); setBegun(true); show(firstOpen(s), true); }}>Start workout</ChromaticButton>}
       <WorkoutBody exercises={s.exercises} custom={custom} onPick={(m) => setBody([{ m }])} />
       {s.lighter && <div className="card warn small">Lighter version: 1 set each, stop 2-3 reps short.</div>}
