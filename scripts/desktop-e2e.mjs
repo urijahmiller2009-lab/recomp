@@ -13,6 +13,7 @@ let fail = 0; const check = (name, ok, info = '') => { console.log(`${ok ? 'PASS
 // first run may show onboarding; the bridge runs regardless once settings exist
 const first = await wait((j) => j.target.kcal > 0);
 check('writes today.json on launch', !!first && first.target.kcal > 0, JSON.stringify(first));
+await page.locator('.tab:has-text("Log")').click(); await page.locator('[data-testid=water]').waitFor();
 const btn = page.locator('[data-testid^="water-"]').first();
 if (await btn.count()) {
   const id = await btn.getAttribute('data-testid'); const n = Number(id.split('-')[1]);
@@ -22,5 +23,13 @@ if (await btn.count()) {
 } else check('water button visible', false, await page.url());
 check('date is today', first?.date === new Date().toLocaleDateString('en-CA'), first?.date);
 check('page has no desktop bridge leak of node', await page.evaluate(() => typeof window.require === 'undefined' && typeof window.process === 'undefined'));
-await app.close(); fs.rmSync(dir, { recursive: true, force: true });
+const size = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds());
+const b = await size(); check('opens wide', b.width >= 1200 || b.width >= await page.evaluate(() => screen.availWidth) - 5, `${b.width}x${b.height}`);
+check('Log is side by side', await page.evaluate(() => { const c = document.querySelector('.checkin')?.getBoundingClientRect(), m = document.querySelector('[data-testid=remaining]')?.getBoundingClientRect(); return !!c && !!m && c.left > m.right && c.top < m.bottom; }));
+await page.screenshot({ path: `${process.env.SHOTS ?? os.tmpdir()}/desktop-log.png` });
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1000, 700));
+await app.close();
+const again = await electron.launch({ executablePath: exe, env: { ...process.env, RECOMP_URL: url, RECOMP_TEST_DIR: dir } }); await again.firstWindow();
+const c = await again.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds()); check('reopens at the size you left it', c.width === 1000 && c.height === 700, `${c.width}x${c.height}`);
+await again.close(); fs.rmSync(dir, { recursive: true, force: true });
 console.log(fail ? `${fail} FAILED` : 'ALL PASSED'); process.exit(fail ? 1 : 0);

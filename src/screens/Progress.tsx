@@ -36,6 +36,7 @@ function Body() {
     <div>
       <TopBar title="Progress" right={<button className="icon-btn" onClick={() => setGoalOpen(true)} aria-label="Goal weight"><Icon name="goal" /></button>} />
       <PlanNotice today={today} onBody />
+      <div className="two-up"><div>
       <WeightCard today={today} weighIns={weighIns} plan={data.plan} onGoal={() => setGoalOpen(true)} />
 
       <section className="group" data-testid="week">
@@ -51,10 +52,14 @@ function Body() {
         <div className="small muted" style={{ padding: '8px 4px 0' }}>Two of three on track is a good week.</div>
       </section>
 
+      </div><div>
       <Trends today={today} weight={weightSeries(weighIns, today)} waist={waistSeries(meas, today)} lifts={MAIN_LIFTS.map((l) => ({ ...l, data: liftSeries(sessions, l.id, today) }))} />
       <Measure today={today} meas={meas} />
+      </div><div>
       <BodyPhotos today={today} />
+      </div><div>
       <Tests today={today} meas={meas} weighIns={weighIns} />
+      </div></div>
       <GoalSheet open={goalOpen} today={today} plan={data.plan} onClose={() => setGoalOpen(false)} />
     </div>
   );

@@ -55,6 +55,11 @@ async function run(name, opts) {
   const cut = await page.locator('.month .kind .ellip').evaluateAll((x) => x.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)); c('no cut-off words', !cut.length, [...new Set(cut)].join());
   await page.locator(`.month button[aria-label*="done"]`).last().click(); await wait(); c('a done day shows its sets', /Best set/i.test(await t('[data-testid=cal-day]')) && /lb lifted/.test(await t('[data-testid=cal-day]')), (await t('[data-testid=cal-day]')).slice(0, 90)); await wide('Calendar'); await small('Calendar', '.calendar button'); await shot('calendar');
   await page.click('[aria-label="Previous month"]'); await wait(); c('previous month', /November 2026/.test(await t('[data-testid=calendar]')));
+  if (name === 'mac') for (const w of [900, 1280]) { // every tab fills the window, down to the smallest the Mac app allows
+    await page.setViewportSize({ width: w, height: 860 });
+    for (const h of ['/today', '/log', '/lift', '/lift?tab=week', '/lift?tab=calendar', '/lift?tab=muscles', '/lift?tab=history', '/progress']) { await go(h); const m = await page.evaluate(() => [document.querySelector('.app').getBoundingClientRect().width, document.documentElement.scrollWidth, innerWidth]); c(`${w}: ${h} fills the window`, m[0] >= Math.min(1240, w) - 1 && m[1] <= m[2], m.join()); }
+    await go('/lift?tab=week'); await shot(`week-${w}`); await go('/log'); await shot(`log-${w}`); await go('/today'); await shot(`today-${w}`);
+  }
   await go('/lift'); await shot('workout'); await go('/progress'); await wide('Progress'); await shot('progress'); await go('/settings'); await shot('settings');
   c('no page errors', !errors.length, errors.join(' / ')); await ctx.close();
 }

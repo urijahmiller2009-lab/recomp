@@ -97,9 +97,9 @@ export function App() {
   return (
     <>
       <UpdateBanner />
-      {IN_MAC_APP && <DesktopBridge />}
+      {IN_MAC_APP && <><DesktopBridge /><div className="mac-drag" /></>}
       <Suspense fallback={null}><PlanKeeper today={today} /></Suspense>
-      <main className="app"><LogBackdrop show={top === 'log' && !route.parts[1]} /><Suspense fallback={null}>{screen}</Suspense></main>
+      <main className={`app ${TAB_IDS.includes(top) && !route.parts[1] ? 'wide' : ''}`}><LogBackdrop show={top === 'log' && !route.parts[1]} /><Suspense fallback={null}>{screen}</Suspense></main>
       <RestTimer show={top === 'lift'} />
       <div className="tabbar">
         <GooeyNav className="tabbar-inner" linkClassName="tab" items={NAV_ITEMS} activeIndex={TAB_IDS.indexOf(top)} onChange={(i) => nav('/' + TAB_IDS[i])}

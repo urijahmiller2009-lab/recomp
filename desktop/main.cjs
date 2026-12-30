@@ -1,6 +1,6 @@
 // Recomp for Mac: a window on the live Recomp site (same data and sync as the phone),
 // plus one extra job: save today's macros and water to a local file for the Übersicht widget.
-const { app, BrowserWindow, ipcMain, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, shell, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -12,14 +12,29 @@ if (process.env.RECOMP_TEST_DIR) app.setPath('userData', path.join(process.env.R
 const OUT_DIR = process.env.RECOMP_TEST_DIR || path.join(app.getPath('home'), 'Library', 'Application Support', 'Recomp');
 const OUT_FILE = path.join(OUT_DIR, 'today.json');
 
+// Opens wide enough for the side-by-side cards, then at whatever size and place you left it.
+const SIZE_FILE = path.join(app.getPath('userData'), 'window.json');
+const MIN = { width: 900, height: 600 };
+function savedBounds() {
+  try {
+    const b = JSON.parse(fs.readFileSync(SIZE_FILE, 'utf8'));
+    if (![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
+    const a = screen.getDisplayMatching(b).workArea; // the screen it was on may be unplugged now
+    const seen = b.x < a.x + a.width - 100 && b.x + b.width > a.x + 100 && b.y >= a.y - 5 && b.y < a.y + a.height - 100;
+    return seen ? { ...b, width: Math.min(b.width, a.width), height: Math.min(b.height, a.height) } : null;
+  } catch { return null; }
+}
+function firstBounds() { const a = screen.getPrimaryDisplay().workAreaSize; return { width: Math.min(1320, a.width), height: Math.min(900, a.height) }; }
+const saveBounds = () => { try { fs.writeFileSync(SIZE_FILE, JSON.stringify(win.getNormalBounds())); } catch (err) { console.error('could not save the window size', err); } };
+
 let win = null;
 let quitting = false;
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 480, height: 880, minWidth: 380, minHeight: 600,
+    ...(savedBounds() ?? firstBounds()), minWidth: MIN.width, minHeight: MIN.height,
     title: 'Recomp',
-    backgroundColor: '#0E1116',
+    backgroundColor: '#071C2B',
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -42,7 +57,7 @@ function createWindow() {
   });
 
   // Closing the window hides it, so the app keeps syncing and the widget stays current. Cmd+Q quits.
-  win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
+  win.on('close', (e) => { saveBounds(); if (!quitting) { e.preventDefault(); win.hide(); } });
 }
 
 // Camera (barcode scan, food photos) only for the Recomp site.
