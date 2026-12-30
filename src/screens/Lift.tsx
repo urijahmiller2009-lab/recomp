@@ -71,7 +71,7 @@ function LiftHome({ date, tab }: { date?: string; tab: Tab }) {
         <button key={s.id} className="row-item card-row" onClick={() => nav(`/lift/session/${s.id}`)}><div className="grow"><div>{s.name}</div><div className="sub">{s.exercises.length} exercises</div></div><Icon name="right" size={18} /></button>
       ))}
       </div>
-      {tab === 'week' && <section className="group">
+      {tab === 'week' && <section className="group week-list">
         <div className="group-h"><span>This week</span></div>
         <div className="group-body">
           {week.map((x) => { const q = plans[x]; const done = q.status === 'done' || q.status === 'replaced'; return (
@@ -119,7 +119,7 @@ function CardioDay({ p }: { p: DayPlan }) {
   const doneRows = done ? rows.length : rows.filter((k) => checks[k]).length;
   const blockDone = (bi: number) => !!done || blocks[bi] && Array.from({ length: blocks[bi].rounds }, (_, r) => checks[`${bi}-${r}`]).every(Boolean);
   return (
-    <div>
+    <div className="mid">
       <div className="card accent">
         <div className="row between"><h2 style={{ fontSize: 22 }}>{c.name}</h2>{done && <span className="chip good"><Icon name="check" size={14} />Logged</span>}</div>
         <div className="small muted mt" style={{ marginTop: 4 }}>{c.machine} | {c.minutes} min | goal ~{c.goalKcal} cal</div>
@@ -154,7 +154,7 @@ function RestDay({ ctx, p }: { ctx: Ctx; p: DayPlan }) {
   const check = useLiveQuery(() => db.dayChecks.get(p.date), [p.date]);
   const done = p.practice ? !!check?.practiceDone : !!check?.restDone;
   return (
-    <div className="card">
+    <div className="card mid">
       <h2>{dayTitle(p)}</h2>
       {p.practiceNote && <div className="sub mt">{p.practiceNote}</div>}
       {p.date <= ctx.today && <button className={`btn block mt ${done ? 'good' : ''}`} onClick={() => act(done ? 'Unchecked' : p.practice ? 'Practice checked off' : 'Rest day checked off', () => db.dayChecks.put({ ...(check ?? { date: p.date }), date: p.date, ...(p.practice ? { practiceDone: !done } : { restDone: !done }) }))}>

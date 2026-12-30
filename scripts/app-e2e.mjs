@@ -135,7 +135,7 @@ check('Settings trimmed (no Coach / Meds tabs)', !/Coach|Meds/.test(st) && /AI p
 // laptop width
 await page.setViewportSize({ width: 1280, height: 900 }); await go('/log');
 const w = await page.locator('main.app').evaluate((el) => el.getBoundingClientRect().width);
-check('laptop: centered column', w <= 560, `${w}px`);
+check('laptop: uses the wide layout', w >= 1200, `${w}px`);
 
 log('errors:', errors.length ? errors : 'none');
 log(failures ? `${failures} FAILED` : 'ALL PASSED');

@@ -28,8 +28,10 @@ async function run(name, opts) {
   // contour lines behind the header: they appear, then never redraw, and only show on the Log screen
   await page.waitForSelector('.topographic-flow[data-ready=true]', { state: 'attached', timeout: 8000 });
   const lines = async () => (await page.screenshot({ clip: { x: 0, y: 0, width: opts.viewport.width, height: 60 } })).toString('base64');
-  await page.waitForTimeout(300); const l1 = await lines(); await page.waitForTimeout(900);
-  check(`${name}: header lines are still`, l1 === (await lines()));
+  await page.evaluate(() => Promise.all(document.querySelector('.topographic-flow').getAnimations({ subtree: true }).map((a) => a.finished))); await page.waitForTimeout(300); const l1 = await lines(); await page.waitForTimeout(900);
+  // Chrome rounds the background glow by 1 in 255 now and then; a line that moved changes far more
+  const moved = await page.evaluate(async (two) => { const [x, y] = await Promise.all(two.map(async (b) => { const im = new Image(); im.src = `data:image/png;base64,${b}`; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; })); let m = 0; for (let i = 0; i < x.length; i++) m = Math.max(m, Math.abs(x[i] - y[i])); return m; }, [l1, await lines()]);
+  check(`${name}: header lines are still`, moved <= 2, moved);
   await page.screenshot({ path: `${SHOTS}/look-${name}-header.png` });
 
   // log a meal the usual way; the numbers must land on the right values

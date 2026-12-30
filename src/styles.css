@@ -543,8 +543,7 @@ button.card { display: block; width: 100%; color: var(--text); text-align: left;
 .lift-tabs { max-width: 508px; margin-left: auto; margin-right: auto; }
 @media (max-width: 599px) { .month .kind .dot { display: none; } .month { gap: 3px; } .month .kind { font-size: 10.5px; letter-spacing: -0.03em; } .month button { padding: 5px 2px; } .dash.calendar > .a-month { padding: 10px 6px !important; } }
 @media (min-width: 900px) {
-  .app:has(.dash.big-grid) { max-width: 1140px; }
-  .dash.today { grid-template-columns: 1.05fr 0.95fr 1fr 0.6fr; grid-template-areas: 'dial ranges chart chart' 'work work sleep food'; }
+  .dash.today { grid-template-columns: 1.05fr 0.95fr 1fr minmax(176px, 0.6fr); grid-template-areas: 'dial ranges chart chart' 'work work sleep food'; }
   .ranges { display: grid; align-content: space-evenly; } button.card.a-work { display: flex; flex-direction: column; align-items: stretch; }
   .dash.today > .a-dial { grid-area: dial; } .dash.today > .a-work { grid-area: work; } .dash.today > .a-ranges { grid-area: ranges; } .dash.today > .a-chart { grid-area: chart; } .dash.today > .a-sleep { grid-area: sleep; } .dash.today > .a-food { grid-area: food; }
   .dash.training { grid-template-columns: 1.1fr 1fr; grid-template-areas: 'map rec' 'map weeks' 'map load'; align-items: start; } .dash.training > .a-map { grid-area: map; }
@@ -552,3 +551,19 @@ button.card { display: block; width: 100%; color: var(--text); text-align: left;
   .day-line { font-size: 32px; }
 }
 @media (prefers-reduced-motion: reduce) { .vessel .fill, .blob { transition: none; } }
+
+/* computers: the four tabs use the whole window, the screens they open use a roomy column. Phones keep one column. */
+@media screen and (min-width: 900px) {
+  .app { max-width: 760px; } .app.wide { max-width: 1240px; padding-left: 24px; padding-right: 24px; }
+  .app.wide .mid { max-width: 760px; margin-left: auto; margin-right: auto; }
+  .two-up { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; align-items: start; }
+  /* floats let the right side stack on its own while the phone order stays as it is */
+  .wk-wide { display: flow-root; } .wk-l, .wk-r { width: calc(50% - 9px); } .wk-l { float: left; clear: left; } .wk-r { float: right; clear: right; }
+  .week-list .group-body { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .week-list .group-body > * + * { border-top: 0; border-left: 0.5px solid var(--border); }
+  .week-list .row-item { flex-direction: column; align-items: flex-start; min-height: 150px; padding: 14px; font-size: 16px; }
+  .week-list .row-item .sub { display: block !important; margin-bottom: 2px; }
+}
+/* the Mac app has no title bar: a strip to drag the window by, clear of the close buttons */
+.mac-drag { position: fixed; top: 0; left: 0; right: 0; height: 30px; z-index: 50; -webkit-app-region: drag; }
+.mac-drag ~ .app { padding-top: 38px; }

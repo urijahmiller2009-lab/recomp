@@ -70,6 +70,8 @@ function LogScreen({ date }: { date?: string }) {
         <TopBar title="Log" />
         <DateNav date={d} today={today} onChange={setDate} />
       </div>
+      <div className="two-up">
+      <div>
       <Rings eaten={eaten} target={t} plan={engine.plan} date={d} today={today} onWhy={() => setWhy(true)} />
       {d === today && <PlanNotice today={today} />}
       <QuickAdd date={d} today={today} meal={open ?? mealForTime()} />
@@ -78,11 +80,13 @@ function LogScreen({ date }: { date?: string }) {
         <Slot key={m} meal={m} date={d} entries={entries.filter((e) => e.meal === m)} open={open === m}
           onToggle={() => setOpen(open === m ? null : m)} onEdit={setEdit} left={left} />
       ))}
+      </div>
       <div className="dash checkin">
         <WaterCard date={d} entries={water} goal={waterGoal} />
         <ProteinCard date={d} meal={open ?? mealForTime()} eaten={eaten.p} goal={t.p} />
         {d <= today && <SuppCheck date={d} />}
         {d <= today && <EnergyCard date={d} />}
+      </div>
       </div>
       <EntrySheet entry={edit} onClose={() => setEdit(null)} />
       <PlanSheet open={why} today={today} onClose={() => setWhy(false)} />

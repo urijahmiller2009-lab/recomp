@@ -165,7 +165,8 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
   };
 
   return (
-    <div>
+    <div className="wk-wide">
+      <div className="wk-l">
       <div className="card wk-head">
         <div className="grow" style={{ minWidth: 0 }}>
           <h2 style={{ fontSize: 22 }}>{title ?? s.name}</h2>
@@ -176,7 +177,11 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
       </div>
       {n > 0 && !tot.sets && !begun && !isDone && s.date === today && <ChromaticButton className="save-workout start-workout" color="#1A5FA8" colorMode="gradient-2" color2="#0B7A8C" borderRadius={25} speed={0.5} entrance="none"
         onClick={() => { unlockAudio(); startedAt.current = Date.now(); setBegun(true); show(firstOpen(s), true); }}>Start workout</ChromaticButton>}
+      </div>
+      <div className="wk-r">
       <WorkoutBody exercises={s.exercises} custom={custom} onPick={(m) => setBody([{ m }])} />
+      </div>
+      <div className="wk-l">
       {s.lighter && <div className="card warn small">Lighter version: 1 set each, stop 2-3 reps short.</div>}
       {adv.level !== 'ok' && !isDone && <div className={`card ${adv.level === 'low' ? 'danger' : 'warn'} small`}>{adv.lines.join(' ')}</div>}
       {n === 0 && <div className="card small muted">{s.kind === 'school' ? 'School lift - log what your coach assigns. Save it as a template later and it will be prebuilt on every school day.' : 'No exercises yet.'}</div>}
@@ -193,6 +198,8 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
 
       {!isDone && tot.sets > 0 && <button className={`btn block mb ${tot.sets === tot.planned ? 'primary' : ''}`} onClick={() => setFinishOpen(true)}>Finish workout</button>}
 
+      </div>
+      <div className="wk-r">
       {n > 0 && <section className="group" data-testid="exercise-list">
         <div className="group-h"><span>All exercises</span></div>
         <div className="group-body">
@@ -207,6 +214,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
 
       <button className="btn block wk-add" onClick={() => setAddOpen(true)}><Icon name="plus" size={18} />Add exercise</button>
       {idRef.current && idRef.current > 0 && <button className="btn ghost danger block mt" onClick={async () => { const id = idRef.current!; idRef.current = undefined; setS(structuredClone({ ...initial, id: undefined })); await act('Deleted logged workout', () => db.sessions.delete(id)); }}>Delete logged workout</button>}
+      </div>
 
 
       <AddExerciseSheet open={addOpen} onClose={() => setAddOpen(false)} names={names} maxes={maxes} onAdd={async (name, pctS) => {
