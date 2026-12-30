@@ -1,3 +1,4 @@
+import { WorkoutBody } from '../components/MuscleViews';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, setKV } from '../db';
@@ -71,6 +72,7 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
   const [busy, setBusy] = useState(false);
   const [tplName, setTplName] = useState('');
   const settings = useLiveQuery(() => db.settings.get('main'), []);
+  const custom = useLiveQuery(() => db.customExercises.toArray(), []) ?? [];
   if (!open) return null;
   const tot = sessionTotals(s);
   return (
@@ -96,6 +98,7 @@ export function FinishSheet({ open, s, result, onClose, onFinish }: { open: bool
             <div><b className="num">{Math.round(tot.volume).toLocaleString('en-US')}</b><span>lb moved</span></div>
             <div><b className="num">{result.prs}</b><span>PR{result.prs === 1 ? '' : 's'}</span></div>
           </div>
+          <WorkoutBody exercises={s.exercises} custom={custom} done />
           {tot.prs.length > 0 && <div className="card list">{tot.prs.map((p, i) => <div key={i} className="li"><span style={{ color: 'var(--accent)' }}><Icon name="trophy" size={18} /></span><div className="grow small b">{p.name}</div><div className="small num">{p.w} x {p.r}</div><span className="small muted">{p.kind === 'weight' ? 'weight' : p.kind === 'rep' ? 'reps' : 'est. max'}</span></div>)}</div>}
           {result.lighterWeek && <div className="card warn small">Many exercises stalled or dropped. Suggest a lighter week: 1 set each, stop 2-3 reps short, instead of adding weight.</div>}
           {result.maxPrompts.map((m) => (

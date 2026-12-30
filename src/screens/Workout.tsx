@@ -9,6 +9,7 @@ import { NumInput, Sheet, Seg, Stepper, ProgressRing } from '../components/ui';
 import ExerciseSteps, { Step } from '../components/reactbits/Stepper';
 import SpotlightCard from '../components/reactbits/SpotlightCard';
 import { ChromaticButton } from '../components/reactdrops/chromatic-button';
+import { BodySheet, ExerciseThumb, WorkoutBody, type BodyItem } from '../components/MuscleViews';
 import { SetPad } from '../components/SetPad';
 import { findExercise, TEMPO_TEXT, EX_BY_ID, MUSCLE_LABEL, estMinutes } from '../data/exercises';
 import { detectPR, parsePct, pctWeight, platesPerSide, e1rm } from '../lib/progression';
@@ -45,6 +46,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
   const top = useRef<HTMLDivElement>(null);
   const moveT = useRef<any>(null);
   const [subFor, setSubFor] = useState<number | null>(null);
+  const [body, setBody] = useState<BodyItem[]>([]); // the muscle sheet
   const [readyOpen, setReadyOpen] = useState(false);
   const saveT = useRef<any>(null);
   const idRef = useRef<number | undefined>(initial.id);
@@ -136,6 +138,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
             <div className="small muted">{[`${e.sets.length} x ${reps}${e.note ? ` ${e.note}` : ''}`, def.muscles.slice(0, 2).map((m) => MUSCLE_LABEL[m]).join(', '), e.group && `Superset ${e.group}`].filter(Boolean).join(' · ')}</div>
             {sub && <div className="small muted">{sub}</div>}
           </div>
+          <ExerciseThumb e={e} def={def} onOpen={() => setBody([{ ex: e.exId }])} />
           <button className="icon-btn plain" onClick={() => setSubFor(i)} aria-label="Options"><Icon name="more" size={20} /></button>
         </div>
         <div className="then-now">
@@ -174,6 +177,7 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
       </div>
       {n > 0 && !tot.sets && !begun && !isDone && s.date === today && <ChromaticButton className="save-workout start-workout" color="#B44E16" colorMode="gradient-2" color2="#9C3417" borderRadius={25} speed={0.5} entrance="none"
         onClick={() => { unlockAudio(); startedAt.current = Date.now(); setBegun(true); show(firstOpen(s), true); }}>Start workout</ChromaticButton>}
+      <WorkoutBody exercises={s.exercises} custom={custom} onPick={(m) => setBody([{ m }])} />
       {s.lighter && <div className="card warn small">Lighter version: 1 set each, stop 2-3 reps short.</div>}
       {adv.level !== 'ok' && !isDone && <div className={`card ${adv.level === 'low' ? 'danger' : 'warn'} small`}>{adv.lines.join(' ')}</div>}
       {s.aiReviewPending && isDone && <AiReviewCard s={s} />}
@@ -233,6 +237,8 @@ export function Workout({ initial, title }: { initial: Session; title?: string }
           );
         })()}
       </Sheet>
+
+      <BodySheet items={body} onChange={setBody} today={today} />
 
       <ReadinessSheet open={readyOpen} date={s.date} onClose={() => setReadyOpen(false)} onSave={(r, lighter) => {
         update((x) => { x.readiness = r; if (lighter) { x.lighter = true; x.exercises.forEach((e) => { if (!e.sets.some((y) => y.done)) e.sets = e.sets.slice(0, 1); }); } });

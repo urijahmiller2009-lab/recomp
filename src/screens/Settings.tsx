@@ -1,3 +1,4 @@
+import bodyMap from '../data/bodyMap.json';
 import { mealTimes } from '../lib/defaults';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -40,6 +41,7 @@ export function SettingsScreen({ route }: { route: Route }) {
       <div className="topbar"><div className="row"><button className="icon-btn plain" onClick={() => history.length > 1 ? history.back() : nav('/log')} aria-label="Back"><Icon name="left" /></button><h1>Settings</h1></div></div>
       <SubTabs tabs={TABS} active={cur} />
       {body}
+      <details className="mus-list" data-testid="credits"><summary className="small">Credits<Icon name="down" size={16} /></summary><p className="small muted" style={{ overflowWrap: 'anywhere' }}>3D body: {bodyMap.attribution} Recomp recolors it and stands it at ease.</p></details>
       <p className="small muted center mt2">Recomp v{__APP_VERSION__} | works offline; syncs when you're signed in</p>
     </div>
   );
