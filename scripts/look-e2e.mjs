@@ -44,7 +44,7 @@ async function run(name, opts) {
   // tab bar: every tab opens with one tap, right away; tapping the open tab goes back to its first screen
   const on = () => page.locator('.tab[aria-current=page]').allInnerTexts().then((x) => x.join().trim());
   const pill = () => page.evaluate(() => { const o = document.querySelector('.gooey-nav__list--active'); return o.style.clipPath.length > 20; });
-  for (const t of ['Lift', 'Progress', 'Log']) {
+  for (const t of ['Today', 'Lift', 'Progress', 'Log']) {
     await page.click(`.tab:has-text("${t}")`); await page.waitForTimeout(60);
     const h = await page.evaluate(() => location.hash); check(`${name}: ${t} opens on the tap`, h === '#/' + t.toLowerCase() && (await on()) === t, h);
     if (t === 'Lift') { await page.waitForTimeout(140); await page.screenshot({ path: `${SHOTS}/look-${name}-tabs-moving.png` }); }
@@ -70,7 +70,7 @@ async function run(name, opts) {
   check(`${name}: Settings highlights no tab`, (await on()) === '' && !(await pill()));
   await page.click('.tab:has-text("Log")'); await page.waitForTimeout(600); check(`${name}: highlight comes back`, (await on()) === 'Log' && (await pill()));
   const tall = await page.locator('.tab').evaluateAll((e) => e.map((x) => Math.round(x.getBoundingClientRect().height)));
-  check(`${name}: tabs are at least 44 px`, tall.length === 3 && tall.every((x) => x >= 44), tall.join());
+  check(`${name}: tabs are at least 44 px`, tall.length === 4 && tall.every((x) => x >= 44), tall.join());
   await page.evaluate(() => document.querySelector('.gooey-nav__canvas').getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()); await page.waitForTimeout(200);
   check(`${name}: highlight survives a dropped graphics context`, await page.locator('.gooey-nav__fallback').evaluate((e) => getComputedStyle(e).display === 'block' && e.offsetWidth > 60));
   check(`${name}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

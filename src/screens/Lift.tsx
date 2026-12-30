@@ -1,4 +1,4 @@
-// Lift: four tabs. Workout (log sets for the day), Week, Muscles, History.
+// Lift: five tabs. Workout (log sets for the day), Week, Calendar, Muscles, History.
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
@@ -13,6 +13,9 @@ import { useToday, useCtx, usePlans, act } from '../lib/hooks';
 import { weekDates, fmtShort, DOW_SHORT, addDays, dow } from '../lib/dates';
 import type { DayPlan, Ctx } from '../lib/schedule';
 import { SPLIT_BASE } from '../data/exercises';
+import { dayTitle } from '../lib/dash';
+import { MonthCalendar } from '../components/MonthCalendar';
+import { Training } from '../components/Training';
 import { buildDraft } from '../lib/lift';
 import { LoggerScreen } from './LiftLogger';
 import { CustomStartScreen, CardioScreen, MaxesScreen, HistoryScreen, ExerciseHistoryScreen, TemplatesScreen } from './LiftMisc';
@@ -36,18 +39,10 @@ export function LiftRouter({ route }: { route: Route }) {
   }
 }
 
-type Tab = 'workout' | 'week' | 'muscles' | 'history';
-const TABS: { v: Tab; label: string }[] = [{ v: 'workout', label: 'Workout' }, { v: 'week', label: 'Week' }, { v: 'muscles', label: 'Muscles' }, { v: 'history', label: 'History' }];
+type Tab = 'workout' | 'week' | 'calendar' | 'muscles' | 'history';
+const TABS: { v: Tab; label: string }[] = [{ v: 'workout', label: 'Workout' }, { v: 'week', label: 'Week' }, { v: 'calendar', label: 'Calendar' }, { v: 'muscles', label: 'Muscles' }, { v: 'history', label: 'History' }];
 
 export const slotColor = dayTypeColor;
-function dayTitle(p: DayPlan): string {
-  if (p.restDay) return 'Rest day';
-  if ((p.slot === 'upper' || p.slot === 'lower') && p.splitDay) return SPLIT_BASE[p.splitDay].name;
-  if (p.slot === 'school') return 'School lift';
-  if (p.cardio) return `Cardio: ${p.cardio.name}`;
-  if (p.events.length) return p.events[0].title;
-  return p.practice ? 'Practice' : 'Rest day';
-}
 
 function LiftHome({ date, tab }: { date?: string; tab: Tab }) {
   const today = useToday();
@@ -87,7 +82,8 @@ function LiftHome({ date, tab }: { date?: string; tab: Tab }) {
             </button>); })}
         </div>
       </section>}
-      {tab === 'muscles' && custom && <MuscleMap sessions={ctx.sessions} today={today} date={d} custom={custom} onPick={(m) => setBody([{ m }])} />}
+      {tab === 'calendar' && <MonthCalendar ctx={ctx} date={d} onDate={setDate} />}
+      {tab === 'muscles' && custom && <div className="dash big-grid training"><div className="a-map"><MuscleMap sessions={ctx.sessions} today={today} date={d} custom={custom} onPick={(m) => setBody([{ m }])} /></div><Training sessions={ctx.sessions} today={today} custom={custom} /></div>}
       {tab === 'history' && <section className="group">
         <div className="group-h"><span>Recent workouts</span><button className="text-btn" onClick={() => nav('/lift/history')}>All</button></div>
         <div className="group-body">

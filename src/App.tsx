@@ -7,6 +7,7 @@ import { UpdateBanner } from './components/UpdateBanner';
 import { RestTimer } from './components/RestTimer';
 import { useToast, useToday } from './lib/hooks';
 // each tab loads only when it's opened
+const TodayScreen = lazy(() => import('./screens/Today').then((m) => ({ default: m.TodayScreen })));
 const LogRouter = lazy(() => import('./screens/Log').then((m) => ({ default: m.LogRouter })));
 const LiftRouter = lazy(() => import('./screens/Lift').then((m) => ({ default: m.LiftRouter })));
 const ProgressRouter = lazy(() => import('./screens/Progress').then((m) => ({ default: m.ProgressRouter })));
@@ -21,6 +22,7 @@ import { DesktopBridge, desktopBridge } from './components/DesktopBridge';
 const IN_MAC_APP = !!desktopBridge();
 
 const TABS = [
+  { id: 'today', label: 'Today', icon: 'today' },
   { id: 'log', label: 'Log', icon: 'food' },
   { id: 'lift', label: 'Lift', icon: 'lift' },
   { id: 'progress', label: 'Progress', icon: 'goal' },
@@ -38,14 +40,14 @@ function stripDate() {
   nav(p + (q.toString() ? `?${q}` : ''), true);
 }
 
-// Cold start: open the last tab used (Log the first time), always on today.
+// Cold start: open the last tab used (Today the first time), always on today.
 // Old "#/food..." links (the tab before Log) open the same screen under "#/log...".
 (() => {
   if (/^#\/?food\b/.test(location.hash)) history.replaceState(null, '', location.hash.replace(/^#\/?food/, '#/log'));
   const h = location.hash.replace(/^#\/?/, '');
   const top = h.split(/[/?]/)[0];
   const last = store.get('lastTab');
-  if (!h || !TAB_IDS.includes(top) && top !== 'settings') history.replaceState(null, '', `#/${last && TAB_IDS.includes(last) ? last : 'log'}`);
+  if (!h || !TAB_IDS.includes(top) && top !== 'settings') history.replaceState(null, '', `#/${last && TAB_IDS.includes(last) ? last : 'today'}`);
   else stripDate();
 })();
 
@@ -53,7 +55,7 @@ export function App() {
   const route = useRoute();
   const [msg, closeToast] = useToast();
   const today = useToday();
-  const top = route.parts[0] ?? 'log';
+  const top = route.parts[0] ?? 'today';
   const hiddenAt = useRef<number | null>(null);
   const settings = useLiveQuery(() => db.settings.get('main'), []);
   useEffect(() => { setMealTimesCache(settings?.mealTimes); setSoundOn(settings?.soundOn !== false); }, [settings?.mealTimes, settings?.soundOn]);
@@ -86,6 +88,7 @@ export function App() {
 
   let screen;
   switch (top) {
+    case 'today': screen = <TodayScreen />; break;
     case 'lift': screen = <LiftRouter route={route} />; break;
     case 'progress': case 'goal': screen = <ProgressRouter route={route} />; break;
     case 'settings': screen = <SettingsScreen route={route} />; break;
@@ -100,7 +103,7 @@ export function App() {
       <RestTimer show={top === 'lift'} />
       <div className="tabbar">
         <GooeyNav className="tabbar-inner" linkClassName="tab" items={NAV_ITEMS} activeIndex={TAB_IDS.indexOf(top)} onChange={(i) => nav('/' + TAB_IDS[i])}
-          frame={false} color="#38291F" activeTextColor="var(--accent)" animationTime={420} timeVariance={160} particleCount={9} spread={20} wobble={0.35} hoverEffect={false} />
+          frame={false} color="#155470" activeTextColor="var(--accent)" animationTime={420} timeVariance={160} particleCount={9} spread={20} wobble={0.35} hoverEffect={false} />
       </div>
       {msg && <div className="toast" role="status"><span>{msg.text}</span>{msg.action && <button className="undo" onClick={() => { msg.action!.run(); closeToast(); }}>{msg.action.label}</button>}</div>}
     </>

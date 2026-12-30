@@ -5,7 +5,7 @@ const TopographicFlow = lazy(() => import('./reactdrops/topographic-flow').then(
 
 const Lines = memo(() => (
   <TopographicFlow preset="paper" paused speed={0} hover={0} animateEntrance={false} backgroundColor="transparent"
-    lineColor="#FF8A3D" accentColor="#FF8A3D" lineWidth={1} opacity={0.3} scale={300} density={5} seed={11} />
+    lineColor="#7FDBFF" accentColor="#7FDBFF" lineWidth={1} opacity={0.3} scale={300} density={5} seed={11} />
 ));
 
 export function LogBackdrop({ show }: { show: boolean }) {

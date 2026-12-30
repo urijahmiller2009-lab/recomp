@@ -8,8 +8,8 @@ import { Icon } from './Icon';
 import still from '../assets/body/still.png';
 
 export type BodyColors = Partial<Record<Muscle, RGB>>;
-const GRAY: RGB = [128, 130, 134], ACCENT: RGB = [255, 104, 20];
-export const FRESH_RGB: Record<Fresh['state'], RGB> = { worked: [255, 107, 60], recovering: [242, 193, 78], rested: [79, 190, 212] };
+const GRAY: RGB = [128, 130, 134], ACCENT: RGB = [40, 190, 255];
+export const FRESH_RGB: Record<Fresh['state'], RGB> = { worked: [255, 122, 107], recovering: [255, 206, 112], rested: [70, 205, 225] };
 const mix = (a: RGB, b: RGB, t: number): RGB => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t) as RGB;
 export const workColors = (l: Levels): BodyColors => Object.fromEntries(Object.entries(l).map(([m, t]) => [m, mix(GRAY, ACCENT, t!)]));
 export const freshColors = (f: Record<string, Fresh>): BodyColors => Object.fromEntries(Object.entries(f).map(([m, x]) => [m, FRESH_RGB[x.state]]));

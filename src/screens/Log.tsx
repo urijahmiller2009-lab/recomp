@@ -13,6 +13,7 @@ import { NumInput, Sheet } from '../components/ui';
 import { TopBar, DateNav, useSwipe } from '../components/nav';
 import { WhoopCard } from '../components/WhoopCard';
 import { SuppCheck } from '../components/SuppCheck';
+import { EnergyCard, ProteinCard, WaterCard } from '../components/CheckIn';
 import { Rings } from '../components/Rings';
 import { SwipeRow } from '../components/SwipeRow';
 import { QUICK_FAVS, again, quickFoods, quickKey } from '../lib/quick';
@@ -25,7 +26,7 @@ import { mealForTime } from '../lib/defaults';
 import { parseText, fmtAmount, fmtQty, ALL_UNITS, type PUnit, type ParsedLine } from '../lib/parse';
 import { unitGrams, resolveLines, rememberDishes, toDiary, setAmount, setMacros, suggestDishes, dishKey, type Draft, type SavedDish, type AiResult, newId } from '../lib/dishes';
 import { fitDinner, type FitResult } from '../lib/fit';
-import { FoodScreens, WaterRow, EntrySheet } from './Food';
+import { FoodScreens, EntrySheet } from './Food';
 
 export function LogRouter({ route }: { route: Route }) {
   if (route.parts[1]) return <FoodScreens route={route} />;
@@ -77,8 +78,12 @@ function LogScreen({ date }: { date?: string }) {
         <Slot key={m} meal={m} date={d} entries={entries.filter((e) => e.meal === m)} open={open === m}
           onToggle={() => setOpen(open === m ? null : m)} onEdit={setEdit} left={left} />
       ))}
-      <WaterRow date={d} entries={water} goal={waterGoal} />
-      {d <= today && <SuppCheck date={d} />}
+      <div className="dash checkin">
+        <WaterCard date={d} entries={water} goal={waterGoal} />
+        <ProteinCard date={d} meal={open ?? mealForTime()} eaten={eaten.p} goal={t.p} />
+        {d <= today && <SuppCheck date={d} />}
+        {d <= today && <EnergyCard date={d} />}
+      </div>
       <EntrySheet entry={edit} onClose={() => setEdit(null)} />
       <PlanSheet open={why} today={today} onClose={() => setWhy(false)} />
     </div>
