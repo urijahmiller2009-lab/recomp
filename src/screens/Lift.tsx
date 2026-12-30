@@ -18,6 +18,7 @@ import { LoggerScreen } from './LiftLogger';
 import { CustomStartScreen, CardioScreen, MaxesScreen, HistoryScreen, ExerciseHistoryScreen, TemplatesScreen } from './LiftMisc';
 import { EventsScreen } from './LiftEvents';
 import { Workout } from './Workout';
+import { BodySheet, MuscleMap, type BodyItem } from '../components/MuscleViews';
 import type { Session } from '../types';
 import { dayTypeColor } from '../lib/colors';
 
@@ -52,6 +53,8 @@ function LiftHome({ date }: { date?: string }) {
   const week = weekDates(d);
   const plans = usePlans(ctx, week.includes(d) ? week : [...week, d]);
   const setDate = (x: string) => nav(x === today ? '/lift' : `/lift?date=${x}`, true);
+  const [body, setBody] = useState<BodyItem[]>([]);
+  const custom = useLiveQuery(() => db.customExercises.toArray(), []);
   const swipe = useSwipe(() => setDate(addDays(d, 1)), () => setDate(addDays(d, -1)));
   if (!ctx || !plans) return <TopBar title="Lift" />;
   const p = plans[d];
@@ -75,6 +78,7 @@ function LiftHome({ date }: { date?: string }) {
             </button>); })}
         </div>
       </section>
+      {custom && <MuscleMap sessions={ctx.sessions} today={today} date={d} custom={custom} onPick={(m) => setBody([{ m }])} />}
       <section className="group">
         <div className="group-h"><span>Recent workouts</span><button className="text-btn" onClick={() => nav('/lift/history')}>All</button></div>
         <div className="group-body">
@@ -82,6 +86,7 @@ function LiftHome({ date }: { date?: string }) {
           {!recent.length && <Empty>No workouts logged yet.</Empty>}
         </div>
       </section>
+      <BodySheet items={body} onChange={setBody} today={today} />
     </div>
   );
 }
