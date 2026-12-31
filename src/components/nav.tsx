@@ -3,15 +3,11 @@ import { Icon } from './Icon';
 import { nav } from '../lib/router';
 import { addDays, fmtLong } from '../lib/dates';
 
-export function GearButton() {
-  return <button className="icon-btn" onClick={() => nav('/settings')} aria-label="Settings"><Icon name="settings" /></button>;
-}
-
 export function TopBar({ title, sub, right }: { title: ReactNode; sub?: ReactNode; right?: ReactNode }) {
   return (
     <div className="topbar">
       <div style={{ minWidth: 0 }}>{sub && <div className="small muted">{sub}</div>}<h1 className="ellip">{title}</h1></div>
-      <div className="row" style={{ gap: 6 }}>{right}<GearButton /></div>
+      <div className="row" style={{ gap: 6 }}>{right}</div>
     </div>
   );
 }

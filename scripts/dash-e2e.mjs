@@ -31,12 +31,13 @@ async function run(name, opts) {
 
   await go('/today'); await page.reload(); await page.waitForSelector('[data-testid=ranges]'); await wait(900);
   c('recovery and the line above it', /82/.test(await t('[data-testid=recovery]')) && /Ready to push\. \d+ points? above your normal/.test(await t('[data-testid=day-line]')), await t('[data-testid=day-line]'));
-  c('ranges compare with your normal', /HRV Above your normal 91 ms/.test(await t('[data-testid=ranges]')) && /Resting HR Below your normal 49 bpm/.test(await t('[data-testid=ranges]')), await t('[data-testid=ranges]'));
+  c('ranges compare with your normal', /HRV Above your normal of \d+ 91 ms/.test(await t('[data-testid=ranges]')) && /Resting HR Below your normal of \d+ 49 bpm/.test(await t('[data-testid=ranges]')), await t('[data-testid=ranges]'));
   await page.click('.range:has-text("Resting HR")'); c('tapping a range charts it', /Resting heart rate/.test(await t('[data-testid=history]')) && /Your normal is \d+ to \d+/.test(await t('[data-testid=history]')));
   await page.click('[data-testid=history] button:has-text("14 d")'); await page.click('[data-testid=history] button:has-text("Table")'); c('table lists the days, skips the missing one', await page.locator('[data-testid=history] tr').count() === 13);
   await page.click('[data-testid=history] button:has-text("Chart")'); await page.click('[data-testid=history] button:has-text("30 d")'); await page.click('.range:has-text("HRV")');
-  c('sleep: last night and the week', /7h 56m score 88%/.test(await t('[data-testid=sleep]')) && /7-day average/.test(await t('[data-testid=sleep]')), await t('[data-testid=sleep]'));
+  c('sleep: last night and the week', /score 88% 7h 56m/.test(await t('[data-testid=sleep]')) && /7-day average/.test(await t('[data-testid=sleep]')), await t('[data-testid=sleep]'));
   c('workout and food', /Not started yet/.test(await t('[data-testid=today-work]')) && /left/.test(await t('[data-testid=today-food]')), await t('[data-testid=today-work]'));
+  c('week, checklist and countdown', /Week of Dec 28/.test(await t('[data-testid=week]')) && /0 of \d/.test(await t('[data-testid=checklist]')) && /Add one/.test(await t('[data-testid=countdown]')), await t('[data-testid=checklist]'));
   await wide('Today'); await small('Today', 'main button'); await shot('today');
   await page.click('[data-testid=today-work]'); await wait(); c('workout card opens Lift', page.url().includes('#/lift'));
 
@@ -46,6 +47,7 @@ async function run(name, opts) {
   c('energy starts unset', /Slide to set/.test(await t('[data-testid=energy]'))); await page.locator('[data-testid=energy] input').fill('5'); await wait(400); await page.reload(); await page.waitForSelector('[data-testid=energy]'); await wait(); c('energy is saved', /Great/.test(await t('[data-testid=energy]')));
   await wide('Log'); await small('Log', '.checkin button'); await shot('log');
 
+  await go('/today'); await wait(600); c('checklist ticks itself', /Energy check-in, done/.test(await page.locator('[data-testid=checklist] button').evaluateAll((b) => b.map((x) => x.getAttribute('aria-label')).join('; '))) && /1 of \d/.test(await t('[data-testid=checklist]')), await t('[data-testid=checklist]'));
   await go('/lift?tab=muscles'); await page.waitForSelector('[data-testid=recovered]'); await wait(1200);
   await page.click('[data-testid=recovered] button:has-text("Chest")'); c('tapping an area charts its sets', /^Chest/.test(await t('[data-testid=weeks]')) && await page.locator('[data-testid=weeks] svg g').count() === 8, await t('[data-testid=recovered]'));
   c('training load against usual', /x usual/.test(await t('[data-testid=load]')), await t('[data-testid=load]')); await wide('Muscles'); await small('Muscles', '[data-testid=recovered] button'); await shot('muscles');
@@ -63,6 +65,6 @@ async function run(name, opts) {
   await go('/lift'); await shot('workout'); await go('/progress'); await wide('Progress'); await shot('progress'); await go('/settings'); await shot('settings');
   c('no page errors', !errors.length, errors.join(' / ')); await ctx.close();
 }
-await run('iphone', { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await run('mac', { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
+await Promise.all([run('iphone', { viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }),
+run('mac', { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 })]);
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED'); await browser.close(); process.exit(failures ? 1 : 0);

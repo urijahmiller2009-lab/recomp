@@ -1,18 +1,13 @@
 // Drawings used by the dashboard cards. Plain SVG, no data of their own.
-import type { ReactNode } from 'react';
 import { fmtShort } from '../lib/dates';
 
-/** 100 ticks around a circle; the first `value` are bright. */
-export function TickDial({ value, children }: { value: number; children: ReactNode }) {
+/** Rounded bars across the card; the bright one is today. `null` = no reading. Captions are spread evenly underneath. */
+export function BarRow({ rows, max, height, color, on, caps, label }: { rows: { key: string; v: number | null }[]; max: number; height: number; color: string; on: (i: number) => boolean; caps: string[]; label: string }) {
+  const each = caps.length === rows.length;
   return (
-    <div className="dial-wrap">
-      <svg viewBox="0 0 220 220" aria-hidden="true">
-        {Array.from({ length: 100 }, (_, i) => {
-          const on = i < value, end = on && i === Math.ceil(value) - 1;
-          return <line key={i} x1={110} x2={110} y1={end ? 6 : 16} y2={40} stroke={end ? '#fff' : on ? '#8FF0EA' : '#2E7C90'} strokeWidth={end ? 3 : 2} strokeLinecap="round" transform={`rotate(${i * 3.6} 110 110)`} />;
-        })}
-      </svg>
-      <div className="dial-mid">{children}</div>
+    <div className="barrow" role="img" aria-label={label}>
+      <div className="bars" style={{ height }}>{rows.map((r, i) => <i key={r.key} style={r.v ? { height: `${Math.max(5, Math.min(100, (r.v / max) * 100))}%`, background: color, opacity: on(i) ? 1 : 0.55 } : { height: 3 }} />)}</div>
+      <div className={`caps num ${each ? 'each' : ''}`}>{caps.map((c, i) => <span key={i}>{c}</span>)}</div>
     </div>
   );
 }
@@ -30,11 +25,11 @@ export function BandChart({ rows, band, label }: { rows: { day: string; v: numbe
   const last = rows.findLastIndex((r) => r.v != null);
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} fontSize="11" className="num">
-      {band && <rect x={L} width={W - L - 8} y={Y(band.hi)} height={Math.max(1, Y(band.lo) - Y(band.hi))} rx={3} fill="rgba(170,215,245,0.2)" />}
-      {[lo + pad, (lo + hi) / 2, hi - pad].map((t, i) => <g key={i}><line x1={L} x2={W - 8} y1={Y(t)} y2={Y(t)} stroke="rgba(200,235,255,0.14)" /><text x={L - 5} y={Y(t) + 4} textAnchor="end" fill="var(--muted)">{Math.round(t)}</text></g>)}
-      <path d={d} fill="none" stroke="#E8F7FF" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
-      {rows.map((r, i) => r.v != null && rows[i - 1]?.v == null && rows[i + 1]?.v == null && <circle key={i} cx={X(i)} cy={Y(r.v)} r="1.8" fill="#E8F7FF" />)}
-      <circle cx={X(last)} cy={Y(rows[last].v!)} r="4" fill="#04202F" stroke="#fff" strokeWidth="2" />
+      {band && <rect x={L} width={W - L - 8} y={Y(band.hi)} height={Math.max(1, Y(band.lo) - Y(band.hi))} rx={3} fill="rgba(107,147,255,0.2)" />}
+      {[lo + pad, (lo + hi) / 2, hi - pad].map((t, i) => <g key={i}><line x1={L} x2={W - 8} y1={Y(t)} y2={Y(t)} stroke="rgba(255,255,255,0.12)" /><text x={L - 5} y={Y(t) + 4} textAnchor="end" fill="var(--muted)">{Math.round(t)}</text></g>)}
+      <path d={d} fill="none" stroke="#A9C0FF" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
+      {rows.map((r, i) => r.v != null && rows[i - 1]?.v == null && rows[i + 1]?.v == null && <circle key={i} cx={X(i)} cy={Y(r.v)} r="1.8" fill="#A9C0FF" />)}
+      <circle cx={X(last)} cy={Y(rows[last].v!)} r="4" fill="#14171A" stroke="#fff" strokeWidth="2" />
       {[0, Math.floor((rows.length - 1) / 2), rows.length - 1].map((i, k) => <text key={k} x={X(i)} y={H - 4} textAnchor={k === 0 ? 'start' : k === 1 ? 'middle' : 'end'} fill="var(--muted)">{fmtShort(rows[i].day)}</text>)}
     </svg>
   );

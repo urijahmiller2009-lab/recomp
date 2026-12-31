@@ -14,7 +14,7 @@ export function SuppCheck({ date }: { date: string }) {
   const left = items.filter((i) => !taken.has(i.id));
   const row = (id: string) => ({ key: `${date}:${id}`, date, itemId: id, takenAt: Date.now() });
   return (
-    <section id="supplements" className="card g-ice wide" data-testid="supps">
+    <section id="supplements" className="card wide" data-testid="supps">
       <div className="dash-h"><span>Supplements</span><span className="num" data-testid="supps-count">{items.length - left.length} / {items.length}</span></div>
       <div className="supp-tiles">
         {items.map((i, k) => { const on = taken.has(i.id); return (

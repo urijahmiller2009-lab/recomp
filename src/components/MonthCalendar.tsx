@@ -21,7 +21,7 @@ export function MonthCalendar({ ctx, date, onDate }: { ctx: Ctx; date: string; o
   const { done, left } = monthCount(grid.map((d) => plans[d]), at, ctx.today), name = MONTHS_LONG[m - 1];
   return (
     <div className="dash big-grid calendar" data-testid="calendar">
-      <section className="card g-navy a-month" style={{ padding: 10 }}>
+      <section className="card a-month" style={{ padding: 10 }}>
         <div className="row between mb"><button className="icon-btn plain" aria-label="Previous month" onClick={() => move(-1)}><Icon name="left" /></button><h2>{name} {y}</h2><button className="icon-btn plain" aria-label="Next month" onClick={() => move(1)}><Icon name="right" /></button></div>
         <div className="month num">
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((x) => <div key={x} className="dow">{x}</div>)}
@@ -32,9 +32,9 @@ export function MonthCalendar({ ctx, date, onDate }: { ctx: Ctx; date: string; o
             </button>); })}
         </div>
       </section>
-      <section className="card g-ice row between" data-testid="month-count">
+      <section className="card row between" data-testid="month-count">
         <div><div className="dash-h"><span>{name}</span></div><div className="big num">{done} <small>workout{done === 1 ? '' : 's'} done</small></div><div className="small muted">{left ? `${left} more to go` : 'None left to do'}</div></div>
-        <ProgressRing value={done} goal={done + left} color="#07496B" size={84} stroke={9}><div className="ring-mid num"><b style={{ fontSize: 18 }}>{done}/{done + left}</b></div></ProgressRing>
+        <ProgressRing value={done} goal={done + left} color="var(--good)" size={84} stroke={9}><div className="ring-mid num"><b style={{ fontSize: 18 }}>{done}/{done + left}</b></div></ProgressRing>
       </section>
       <Day p={plans[date]} />
     </div>
@@ -44,7 +44,7 @@ export function MonthCalendar({ ctx, date, onDate }: { ctx: Ctx; date: string; o
 function Day({ p }: { p: DayPlan }) {
   const logged = p.sessions.filter((s) => s.kind === 'cardio' || s.exercises.some((e) => e.sets.some((x) => x.done)));
   return (
-    <section className="card g-deep cal-day" data-testid="cal-day">
+    <section className="card cal-day" data-testid="cal-day">
       <div className="small muted">{fmtLong(p.date)}</div>
       {logged.map((s) => <Logged key={s.id} s={s} />)}
       {!logged.length && <><div className="big" style={{ fontSize: 25, margin: '4px 0' }}>{dayTitle(p)}</div><div className="small muted">{trains(p) ? 'Nothing logged.' : p.practiceNote ?? 'No workout on this day.'}</div>

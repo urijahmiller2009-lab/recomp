@@ -34,7 +34,7 @@ function createWindow() {
   win = new BrowserWindow({
     ...(savedBounds() ?? firstBounds()), minWidth: MIN.width, minHeight: MIN.height,
     title: 'Recomp',
-    backgroundColor: '#071C2B',
+    backgroundColor: '#0B1118',
     titleBarStyle: 'hiddenInset',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

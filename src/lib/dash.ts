@@ -1,5 +1,5 @@
 // The numbers behind the dashboard cards (Today, Muscles, Calendar). Pure, tested in dash.test.ts.
-import type { ExerciseDef, ISODate, Muscle, Session } from '../types';
+import type { CalEvent, ExerciseDef, ISODate, Muscle, Session } from '../types';
 import { SPLIT_BASE } from '../data/exercises';
 import { addDays, daysBetween, weekStart } from './dates';
 import { freshness, rolesOf } from './muscles';
@@ -23,6 +23,13 @@ export function normalOf(rows: WhoopDay[], key: Metric, day: ISODate): Normal | 
 export type Place = 'in' | 'above' | 'below';
 /** Compared the way it is shown, rounded, so "66, normal 66 to 82" never reads as below. */
 export function placeOf(v: number, n: Normal): Place { const r = Math.round(v); return r > Math.round(n.hi) ? 'above' : r < Math.round(n.lo) ? 'below' : 'in'; }
+
+/** Amber only when a number is off in the direction that matters: a high resting heart rate, or low anything else. */
+export const toneOf = (key: Metric, place: Place): 'good' | 'warn' => (place === (key === 'resting_hr' ? 'above' : 'below') ? 'warn' : 'good');
+/** The next game, tournament or trip that has not started yet. */
+export function nextEvent(events: CalEvent[], today: ISODate): CalEvent | null {
+  return events.filter((e) => e.start > today && (e.type === 'game' || e.type === 'tournament' || e.type === 'travel')).sort((a, b) => a.start.localeCompare(b.start))[0] ?? null;
+}
 
 /** The line at the top of Today. */
 export function dayLine(row: WhoopDay | undefined, normal: Normal | null, today: ISODate): { lead: string; rest: string } | null {

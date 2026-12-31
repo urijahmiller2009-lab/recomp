@@ -37,7 +37,7 @@ await page.waitForSelector('[data-testid=sync-line]'); await page.waitForTimeout
 
 let t = await load([...older, row(-1, 200, 57), row(0, 201, 68)]);
 check('today: recovery, sleep, strain, HRV, resting HR', /68%.*7h 56m.*11\.6.*36.*71/.test(t) && !/Latest/.test(t), t);
-check('68% is green', (await color()) === 'rgb(124, 235, 195)', await color());
+check('68% is green', (await color()) === 'rgb(74, 222, 128)', await color());
 await page.screenshot({ path: `${SHOTS}/whoop-1-card.png` });
 const glow = () => page.locator('.whoop-card .spotlight-card__light').evaluate((e) => +getComputedStyle(e).opacity);
 await page.mouse.move(5, 5); await page.waitForTimeout(1200); const g0 = await glow();
@@ -48,8 +48,8 @@ await card.click(); await page.waitForSelector('[data-testid=whoop-strain]');
 check('tap opens 14 days of recovery and strain', (await page.locator('[data-testid=whoop-recovery] svg g').count()) === 14 && (await page.locator('[data-testid=whoop-strain] svg g').count()) === 14);
 await page.waitForTimeout(300); await page.screenshot({ path: `${SHOTS}/whoop-2-trend.png` });
 await page.keyboard.press('Escape');
-await load([...older, row(-1, 200, 57), row(0, 201, 50)]); check('50% is yellow', (await color()) === 'rgb(255, 210, 122)');
-await load([...older, row(-1, 200, 57), row(0, 201, 33)]); check('33% is red', (await color()) === 'rgb(255, 142, 142)');
+await load([...older, row(-1, 200, 57), row(0, 201, 50)]); check('50% is yellow', (await color()) === 'rgb(251, 191, 36)');
+await load([...older, row(-1, 200, 57), row(0, 201, 33)]); check('33% is red', (await color()) === 'rgb(249, 139, 139)');
 t = await load([...older, row(-1, 200, 57)]); check('no row today: latest day, labeled', /Latest: /.test(t) && /57%/.test(t), t);
 t = await load([...older, row(-1, 200, 57), row(0, 201, null)]); check('null recovery today: latest day, labeled', /Latest: /.test(t) && /57%/.test(t), t);
 await page.screenshot({ path: `${SHOTS}/whoop-3-latest.png` });
