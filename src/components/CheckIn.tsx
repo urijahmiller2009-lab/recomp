@@ -15,7 +15,7 @@ export function WaterCard({ date, entries, goal }: { date: string; entries: Wate
   const oz = entries.reduce((a, w) => a + w.oz, 0), last = [...entries].sort((a, b) => a.ts - b.ts).at(-1);
   const add = async (n: number) => { await act(`Added ${n} oz water`, () => db.waterLog.add({ date, oz: n, ts: Date.now() })); await setKV('waterBtn', { ...counts, [n]: (counts[n] ?? 0) + 1 }); };
   return (
-    <section id="water" className="card g-navy" data-testid="water">
+    <section id="water" className="card" data-testid="water">
       <div className="dash-h"><span>Water</span></div>
       <div className="big num">{oz} <small>of {goal} oz</small></div>
       <Tumbler share={goal > 0 ? oz / goal : 0} />
@@ -29,7 +29,7 @@ export function WaterCard({ date, entries, goal }: { date: string; entries: Wate
 
 export function ProteinCard({ date, meal, eaten, goal }: { date: string; meal: Meal; eaten: number; goal: number }) {
   return (
-    <section className="card g-deep" data-testid="protein">
+    <section className="card" data-testid="protein">
       <div className="dash-h"><span>Protein</span></div>
       <div className="big num">{Math.round(eaten)} <small>of {Math.round(goal)} g</small></div>
       <Shaker grams={eaten} goal={goal} />
@@ -49,7 +49,7 @@ export function EnergyCard({ date }: { date: string }) {
   const save = (n: number) => { setV(n); void db.transaction('rw', db.kv, async () => setKV('energy', { ...(await getKV<Record<string, number>>('energy', {})), [date]: n })); };
   const n = v || 3;
   return (
-    <section className="card g-teal wide energy" data-testid="energy">
+    <section className="card wide energy" data-testid="energy">
       <div className="dash-h"><span>Energy</span><span>How do you feel?</span></div>
       <div className="blob" style={{ transform: `scale(${0.68 + n * 0.09}) rotate(${n * 24}deg)`, opacity: v ? 0.5 + n * 0.1 : 0.35 }} aria-hidden="true" />
       <div className="big" style={{ fontSize: 24 }}>{v ? WORDS[v] : 'Slide to set'}</div>

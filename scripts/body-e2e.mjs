@@ -5,7 +5,7 @@ const browser = await chromium.launch({ executablePath: '/Applications/Google Ch
 let failures = 0;
 const check = (l, ok, x = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${l}${x !== '' ? ' | ' + x : ''}`); if (!ok) failures++; };
 const NOW = new Date('2026-12-29T16:00:00'); // a split day
-const lit = (loc) => loc.evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, all = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; all++; if (d[i + 2] - d[i] > 90) n++; } return { n, all }; });
+const lit = (loc) => loc.evaluate((c) => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, all = 0; for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; all++; if (d[i + 1] - d[i] > 70) n++; } return { n, all }; });
 async function open(opts, init) {
   const ctx = await browser.newContext(opts), page = await ctx.newPage(), errors = [], glb = [];
   page.on('pageerror', (e) => errors.push(e.message)); page.on('request', (r) => r.url().includes('.glb') && glb.push(r.url()));
@@ -34,7 +34,7 @@ async function run(name, opts) {
   await sheet.locator('[aria-label="See the other side"]').click(); await wait(900); c('other side', await sheet.locator('[aria-label="Turn back"]').count() === 1); await sheet.locator('[aria-label="Turn back"]').click(); await wait(900);
   await sheet.locator('[aria-label="Zoom in"]').click(); await wait(); await sheet.locator('[aria-label="Zoom out"]').click(); await wait();
   // tap the brightest muscle on the body itself
-  const hit = await ev.evaluate((x) => { const w = x.width, h = x.height, d = x.getContext('2d').getImageData(0, 0, w, h).data; let sx = 0, sy = 0, n = 0; for (let y = 0; y < h; y += 3) for (let X = 0; X < w / 2; X += 3) { const i = (y * w + X) * 4; if (d[i + 3] > 200 && d[i + 2] - d[i] > 120) { sx += X; sy += y; n++; } } const r = x.getBoundingClientRect(); return { x: r.left + (sx / n) * r.width / w, y: r.top + (sy / n) * r.height / h }; });
+  const hit = await ev.evaluate((x) => { const w = x.width, h = x.height, d = x.getContext('2d').getImageData(0, 0, w, h).data; let sx = 0, sy = 0, n = 0; for (let y = 0; y < h; y += 3) for (let X = 0; X < w / 2; X += 3) { const i = (y * w + X) * 4; if (d[i + 3] > 200 && d[i + 1] - d[i] > 93) { sx += X; sy += y; n++; } } const r = x.getBoundingClientRect(); return { x: r.left + (sx / n) * r.width / w, y: r.top + (sy / n) * r.height / h }; });
   const main = (await sheet.locator('.mus-row .chip.on').allInnerTexts()); await page.mouse.click(hit.x, hit.y); await page.waitForSelector('[data-testid=muscle-view]'); await wait(900);
   const title = (await sheet.locator('h2').innerText()).trim(); c('tapping a lit muscle opens it', main.includes(title), title);
   c('muscle view: sets, freshness, exercises', /sets this week/.test(await sheet.innerText()) && /Trained today/.test(await sheet.innerText()) && (await sheet.locator('.group-body .row-item').count()) >= 5);

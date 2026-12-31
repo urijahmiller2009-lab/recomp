@@ -6,10 +6,8 @@ Where Recomp's animated parts come from. All of it is copied into this project a
 |---|---|---|---|---|
 | Counter | Log: rolling digits inside the rings | [React Bits](https://reactbits.dev/components/counter) | MIT + Commons Clause | `src/components/reactbits/Counter.*` |
 | Spotlight Card | Log: glow on the WHOOP card, in the recovery color | [React Bits](https://reactbits.dev/components/spotlight-card) | MIT + Commons Clause | `src/components/reactbits/SpotlightCard.*` |
-| Gooey Nav | Tab bar: the highlight flows to the tab you tap | [React Bits](https://reactbits.dev/components/gooey-nav) | MIT + Commons Clause | `src/components/reactbits/GooeyNav.*` |
+| Lake Zurich photo | Background of every screen, darkened in CSS | [Daniel Lerman on Unsplash](https://unsplash.com/photos/a-body-of-water-with-trees-and-mountains-in-the-background-_OGXPAB7nbo) | Unsplash License | `src/assets/zurich.jpg` |
 | Stepper | Lift: the numbered row that moves between exercises | [React Bits](https://reactbits.dev/components/stepper) | MIT + Commons Clause | `src/components/reactbits/Stepper.*` |
-| Chromatic Button | Lift: "Start workout" | [React Drops](https://reactdrops.dev/components/button/chromatic-button) | ReactDrops Component License 1.0 | `src/components/reactdrops/chromatic-*` |
-| Topographic Flow | Log: still contour lines behind the header (`src/components/LogBackdrop.tsx`) | [React Drops](https://reactdrops.dev/components/background/topographic-flow) | ReactDrops Component License 1.0 | `src/components/reactdrops/topographic-*` |
 
 ## Licenses
 
@@ -20,7 +18,6 @@ Full texts: `src/components/reactbits/LICENSE.md` and `src/components/reactdrops
 
 ## What was changed
 
-- **Gooey Nav**: tapping the open tab still goes to its first screen; Settings highlights no tab; a slow frame no longer leaves a stuck blob (and a never-ending animation) on the old tab; falls back to a plain pill if the browser drops the graphics context.
 - **Stepper**: its icon package is replaced by three inline SVG paths, and screen readers no longer read the whole card out on every tap.
 - The other four are unedited. Their colors, sizes and speed are set where they are used and in `src/styles.css`.
 
