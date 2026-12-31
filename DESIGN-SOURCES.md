@@ -11,7 +11,7 @@ Where Recomp's animated parts come from. All of it is copied into this project a
 
 ## Licenses
 
-Full texts: `src/components/reactbits/LICENSE.md` and `src/components/reactdrops/LICENSE.txt`. Keep both files.
+Full text: `src/components/reactbits/LICENSE.md`. Keep that file.
 
 - Both allow use inside an app, including a paid one.
 - Neither allows selling or sharing the components themselves, or a kit or template made from them.
